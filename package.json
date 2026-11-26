@@ -1,0 +1,27 @@
+{
+  "name": "daily-rollover",
+  "version": "0.1.0",
+  "description": "Obsidian plugin: rolling daily log with task rollover, outcomes and standup mode.",
+  "main": "main.js",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "dev": "node esbuild.config.mjs",
+    "build": "tsc --noEmit && node esbuild.config.mjs production",
+    "test": "vitest run",
+    "typecheck": "tsc --noEmit"
+  },
+  "keywords": ["obsidian", "obsidian-plugin", "daily-notes"],
+  "author": "Gonzalo Abella",
+  "license": "MIT",
+  "devDependencies": {
+    "@codemirror/state": "^6.5.0",
+    "@codemirror/view": "^6.38.0",
+    "@types/node": "^22.0.0",
+    "esbuild": "^0.28.0",
+    "obsidian": "^1.14.0",
+    "tslib": "^2.8.0",
+    "typescript": "~5.9.0",
+    "vitest": "^5.1.0"
+  }
+}
