@@ -1,0 +1,194 @@
+/* ---------------------------------------------------------------- Action bar */
+.daily-rollover-bar {
+	display: flex;
+	gap: var(--size-4-2);
+	align-items: center;
+	margin: 0 0 var(--size-4-3);
+	padding: var(--size-4-1) 0;
+	border-bottom: 1px solid var(--background-modifier-border);
+}
+.daily-rollover-bar button {
+	display: inline-flex;
+	align-items: center;
+	gap: var(--size-4-1);
+	font-size: var(--font-ui-small);
+	padding: var(--size-4-1) var(--size-4-3);
+	height: auto;
+}
+.daily-rollover-bar .dr-icon {
+	display: inline-flex;
+}
+.daily-rollover-bar .dr-icon svg {
+	width: var(--icon-s);
+	height: var(--icon-s);
+}
+.daily-rollover-bar button:disabled {
+	opacity: 0.5;
+	cursor: not-allowed;
+}
+.daily-rollover-bar .dr-standup-toggle.is-active {
+	background-color: var(--interactive-accent);
+	color: var(--text-on-accent);
+}
+
+/* ---------------------------------------------------------------- Pills */
+.dr-pill {
+	display: inline-block;
+	font-size: 0.75em;
+	line-height: 1.4;
+	padding: 0 0.5em;
+	margin: 0 0.25em;
+	border-radius: var(--radius-l, 999px);
+	vertical-align: baseline;
+	white-space: nowrap;
+}
+.dr-counter-pill {
+	color: var(--text-muted);
+	background-color: var(--background-modifier-hover);
+}
+.dr-counter-pill.is-stale,
+.dr-counter-raw.is-stale {
+	color: var(--text-warning);
+	background-color: rgba(var(--color-yellow-rgb), 0.15);
+}
+.dr-standup-pill {
+	color: var(--text-accent);
+	background-color: rgba(var(--color-purple-rgb), 0.15);
+	cursor: help;
+}
+.dr-outcome-pill {
+	margin: 0;
+	color: var(--color-green);
+	background-color: rgba(var(--color-green-rgb), 0.12);
+}
+.dr-outcome-pill.dr-outcome-cancelled_today {
+	color: var(--text-muted);
+	background-color: var(--background-modifier-hover);
+}
+
+/* ---------------------------------------------------------------- Task lines */
+.markdown-source-view.mod-cm6 .cm-line.dr-rolled {
+	border-left: 2px solid var(--interactive-accent);
+	padding-left: var(--size-4-2);
+}
+.markdown-source-view.mod-cm6 .cm-line.dr-standup_yesterday {
+	background-color: rgba(var(--color-purple-rgb), 0.07);
+	border-radius: var(--radius-s);
+}
+.dr-update-button {
+	font-size: 0.75em;
+	height: auto;
+	padding: 0 0.6em;
+	margin-left: 0.5em;
+	color: var(--text-muted);
+	background: transparent;
+	box-shadow: none;
+	border: 1px dashed var(--background-modifier-border);
+	opacity: 0.5;
+	transition: opacity 120ms ease-in-out;
+	vertical-align: baseline;
+}
+.cm-line:hover .dr-update-button,
+.dr-update-button:focus-visible,
+.is-mobile .dr-update-button {
+	opacity: 1;
+}
+.dr-update-button:hover {
+	color: var(--text-normal);
+	border-color: var(--interactive-accent);
+}
+
+/* ---------------------------------------------------------------- Standup mode */
+.daily-rollover-standup-mode .cm-line {
+	transition: opacity 120ms ease-in-out;
+}
+.daily-rollover-standup-mode .cm-line.dr-new,
+.daily-rollover-standup-mode .cm-line.dr-rolled,
+.daily-rollover-standup-mode .cm-line.dr-done_today,
+.daily-rollover-standup-mode .cm-line.dr-cancelled_today,
+.daily-rollover-standup-mode .cm-line.dr-child:not(.dr-parent-standup_yesterday) {
+	opacity: 0.25;
+}
+.daily-rollover-standup-mode .cm-line.dr-child.dr-parent-standup_yesterday {
+	opacity: 0.5;
+}
+.daily-rollover-standup-mode .cm-line.dr-standup_yesterday,
+.daily-rollover-standup-mode .cm-line.dr-outcome.dr-parent-standup_yesterday,
+.daily-rollover-standup-mode .cm-line.dr-heading {
+	opacity: 1;
+}
+
+/* ---------------------------------------------------------------- Outcome prompt */
+.daily-rollover-outcome-modal {
+	width: min(480px, 92vw);
+}
+.daily-rollover-outcome-modal .dr-outcome-task {
+	font-weight: var(--font-semibold);
+	margin-bottom: var(--size-4-3);
+	overflow-wrap: anywhere;
+}
+.dr-resolution-pills {
+	display: flex;
+	gap: var(--size-4-2);
+	margin-bottom: var(--size-4-3);
+}
+.dr-resolution-pill {
+	border-radius: 999px;
+	font-size: var(--font-ui-small);
+	padding: var(--size-4-1) var(--size-4-3);
+	height: auto;
+}
+.dr-resolution-pill.is-active {
+	background-color: var(--interactive-accent);
+	color: var(--text-on-accent);
+}
+.dr-outcome-input {
+	width: 100%;
+}
+.dr-outcome-hint {
+	margin-top: var(--size-4-2);
+	font-size: var(--font-ui-smaller);
+	color: var(--text-faint);
+}
+/* Mobile: pin the prompt to the top so the on-screen keyboard never covers the input. */
+.is-mobile .modal-container:has(.daily-rollover-outcome-modal) {
+	align-items: flex-start;
+	padding-top: calc(env(safe-area-inset-top, 0px) + var(--size-4-8, 32px));
+}
+.is-mobile .daily-rollover-outcome-modal {
+	max-height: 50vh;
+}
+.is-mobile .daily-rollover-outcome-modal .dr-outcome-hint {
+	display: none;
+}
+
+/* ---------------------------------------------------------------- Inspector */
+.daily-rollover-inspector .dr-inspector-section {
+	margin-bottom: var(--size-4-4);
+}
+.daily-rollover-inspector summary {
+	font-weight: var(--font-semibold);
+	cursor: pointer;
+	margin-bottom: var(--size-4-2);
+}
+.daily-rollover-inspector ul {
+	list-style: none;
+	padding: 0;
+	margin: 0;
+}
+.dr-inspector-item {
+	padding: var(--size-4-1) var(--size-4-2);
+	border-radius: var(--radius-s);
+	cursor: pointer;
+}
+.dr-inspector-item:hover {
+	background-color: var(--background-modifier-hover);
+}
+.dr-inspector-project {
+	font-size: var(--font-ui-smaller);
+	color: var(--text-faint);
+}
+.dr-inspector-empty {
+	color: var(--text-faint);
+	font-size: var(--font-ui-small);
+}
