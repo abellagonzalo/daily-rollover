@@ -1,6 +1,7 @@
 /*
- * Visual language follows the design mock-up: rolled and [s] tasks are tinted cards with a 3px accent bar
- * (grey rolled, amber stale, accent [s]); new and closed tasks stay flat; sub-bullets are muted with monospace dates.
+ * Visual language follows the design mock-up: every task is a tinted card; rolled and [s] cards add a 3px accent bar
+ * (grey rolled, amber stale, accent [s]); sub-bullets are muted with monospace dates; project headings show a muted
+ * "##"; a footer under the note holds the legend and the task summary.
  */
 
 /* ---------------------------------------------------------------- Action bar */
@@ -18,9 +19,17 @@
 	align-items: center;
 	gap: var(--size-4-2);
 	font-size: var(--font-ui-small);
-	padding: var(--size-4-1) var(--size-4-4);
+	padding: var(--size-4-2) var(--size-4-4);
 	height: auto;
 	border-radius: 999px;
+	color: var(--text-normal);
+	background-color: transparent;
+	border: 1px solid var(--background-modifier-border);
+	box-shadow: none;
+}
+.daily-rollover-bar button:not(:disabled):hover {
+	background-color: var(--background-modifier-hover);
+	border-color: var(--background-modifier-border-hover);
 }
 .daily-rollover-bar .dr-icon {
 	display: inline-flex;
@@ -38,11 +47,6 @@
 	box-shadow: 0 0 0 1px var(--interactive-accent);
 	color: var(--text-normal);
 }
-.daily-rollover-bar .dr-summary {
-	margin-left: auto;
-	font-size: var(--font-ui-smaller);
-	color: var(--text-muted);
-}
 .daily-rollover-bar .dr-standup-banner {
 	display: none;
 	flex-basis: 100%;
@@ -56,6 +60,58 @@
 }
 .daily-rollover-bar.is-standup .dr-standup-banner {
 	display: flex;
+}
+
+/* ---------------------------------------------------------------- Footer */
+.daily-rollover-footer {
+	display: flex;
+	flex-wrap: wrap;
+	align-items: center;
+	gap: var(--size-4-2) var(--size-4-4);
+	margin: var(--size-4-4) 0 var(--size-4-8);
+	padding-top: var(--size-4-3);
+	border-top: 1px solid var(--background-modifier-border);
+	font-size: var(--font-ui-smaller);
+	color: var(--text-muted);
+}
+.daily-rollover-footer .dr-legend {
+	display: flex;
+	flex-wrap: wrap;
+	gap: var(--size-4-4);
+}
+.daily-rollover-footer .dr-legend-item {
+	display: inline-flex;
+	align-items: center;
+	gap: var(--size-4-2);
+}
+.daily-rollover-footer .dr-legend-swatch {
+	width: 3px;
+	height: 1em;
+	border-radius: 2px;
+}
+.dr-legend-swatch.is-rolled {
+	background-color: var(--text-muted);
+}
+.dr-legend-swatch.is-stale {
+	background-color: var(--color-yellow);
+}
+.dr-legend-swatch.is-standup {
+	background-color: var(--interactive-accent);
+}
+.daily-rollover-footer .dr-summary {
+	margin-left: auto;
+}
+
+/* ---------------------------------------------------------------- Project headings */
+.markdown-source-view.is-live-preview .HyperMD-header-2.dr-heading {
+	--h2-size: 1.3em;
+	--h2-weight: var(--font-medium, 500);
+	padding-top: var(--size-4-4);
+}
+.dr-heading-mark {
+	color: var(--text-faint);
+	margin-right: 0.35em;
+	font-weight: var(--font-normal);
 }
 
 /* ---------------------------------------------------------------- Pills */
@@ -94,9 +150,7 @@
 	cursor: help;
 }
 .dr-outcome-pill {
-	display: inline;
 	margin: 0;
-	vertical-align: baseline;
 	color: var(--color-green);
 	background-color: rgba(var(--color-green-rgb), 0.12);
 }
@@ -105,52 +159,98 @@
 	background-color: var(--background-modifier-hover);
 }
 
+.dr-outcome-raw {
+	color: var(--color-green);
+}
+.dr-outcome-raw.is-cancelled {
+	color: var(--text-muted);
+}
+
 /* ---------------------------------------------------------------- Task cards */
 /*
- * A card is the task line, its sub-bullets and (Live Preview) the rows after them. CodeMirror lines must not have
- * vertical margins, so the gap above a card is a transparent top border, and the accent bar is an inset shadow so it
- * follows the corner radius. List lines carry Obsidian's inline indent, so cards don't touch left padding.
+ * A card is the task line, its sub-bullets and (Live Preview) the rows after them. Each line paints its slice of the
+ * card on an absolutely positioned ::after, so the card can reach past the text column (Obsidian sets list indents
+ * as inline padding, which CSS can't add to) without affecting CodeMirror's layout. CodeMirror lines must not have
+ * vertical margins, so the gap above a card is padding on its first line that the slice doesn't cover.
  */
 .markdown-source-view.is-live-preview .dr-card {
-	--dr-card-bg: transparent;
+	--dr-card-bg: var(--background-secondary);
 	--dr-card-accent: transparent;
 	--dr-card-gap: var(--size-4-2);
-	--dr-card-pad: var(--size-4-2);
+	--dr-card-pad: var(--size-4-3);
+	--dr-card-inset: var(--size-4-3);
 	--dr-card-radius: var(--radius-l);
+	--dr-card-radius-left: var(--dr-card-radius);
+	position: relative;
+	isolation: isolate;
+}
+.markdown-source-view.is-live-preview .dr-card::after {
+	content: "";
+	position: absolute;
+	z-index: -1;
+	pointer-events: none;
+	top: 0;
+	bottom: 0;
+	left: calc(-1 * var(--dr-card-inset));
+	right: calc(-1 * var(--dr-card-inset));
 	background-color: var(--dr-card-bg);
-	background-clip: padding-box;
 	box-shadow: inset 3px 0 0 var(--dr-card-accent);
-	transition: opacity 200ms ease, background-color 200ms ease;
+	transition: background-color 200ms ease;
 }
 .markdown-source-view.is-live-preview .dr-card-first {
-	border-top: var(--dr-card-gap) solid transparent;
-	padding-top: var(--dr-card-pad);
-	/* horizontal / vertical: the vertical radius spans the transparent border, so the visible curve is round */
-	border-top-left-radius: 4px calc(4px + var(--dr-card-gap));
-	border-top-right-radius: var(--dr-card-radius) calc(var(--dr-card-radius) + var(--dr-card-gap));
+	padding-top: calc(var(--dr-card-gap) + var(--dr-card-pad));
+}
+.markdown-source-view.is-live-preview .dr-card-first::after {
+	top: var(--dr-card-gap);
+	border-top-left-radius: var(--dr-card-radius-left);
+	border-top-right-radius: var(--dr-card-radius);
 }
 .markdown-source-view.is-live-preview .dr-card-last {
 	padding-bottom: var(--dr-card-pad);
-	border-bottom-left-radius: 4px;
+}
+.markdown-source-view.is-live-preview .dr-card-last::after {
+	border-bottom-left-radius: var(--dr-card-radius-left);
 	border-bottom-right-radius: var(--dr-card-radius);
 }
-/* Flat cards (no background) only need a little air between tasks. */
-.markdown-source-view.is-live-preview .dr-card-new,
-.markdown-source-view.is-live-preview .dr-card-done_today,
-.markdown-source-view.is-live-preview .dr-card-cancelled_today {
-	--dr-card-gap: var(--size-2-2);
-	--dr-card-pad: var(--size-2-1);
+/* Cards with an accent bar get a tight left corner, so the bar reads as a straight edge. */
+.markdown-source-view.is-live-preview .dr-card-rolled,
+.markdown-source-view.is-live-preview .dr-card-standup_yesterday {
+	--dr-card-radius-left: 4px;
 }
 .markdown-source-view.is-live-preview .dr-card-rolled {
-	--dr-card-bg: var(--background-secondary);
 	--dr-card-accent: var(--text-muted);
 }
 .markdown-source-view.is-live-preview .dr-card-stale {
 	--dr-card-accent: var(--color-yellow);
 }
 .markdown-source-view.is-live-preview .dr-card-standup_yesterday {
-	--dr-card-bg: var(--background-secondary);
 	--dr-card-accent: var(--interactive-accent);
+}
+
+/* Checkboxes: a larger rounded square; closed [s] tasks show a muted one. */
+.markdown-source-view.is-live-preview .cm-line.dr-task {
+	--checkbox-size: 1.15em;
+	--checkbox-radius: 5px;
+	--checkbox-border-color: var(--text-faint);
+}
+.markdown-source-view.is-live-preview .cm-line.dr-standup_yesterday {
+	--checkbox-color: var(--background-modifier-border-hover);
+	--checkbox-color-hover: var(--background-modifier-border-hover);
+}
+.markdown-source-view.is-live-preview .cm-line.dr-done_today,
+.markdown-source-view.is-live-preview .cm-line.dr-cancelled_today,
+.markdown-source-view.is-live-preview .cm-line.dr-standup_yesterday {
+	color: var(--text-muted);
+}
+/* Sub-bullets use a dash, as in the mock-up. */
+.markdown-source-view.is-live-preview .cm-line.dr-child .list-bullet::after {
+	width: 0.5em;
+	height: 1px;
+	border-radius: 0;
+}
+/* Indent guides would cut through the card; the card itself groups the sub-bullets. */
+.markdown-source-view.is-live-preview .cm-line.dr-card .cm-indent::before {
+	display: none;
 }
 
 /* Sub-bullets: muted, smaller, monospace dates. */

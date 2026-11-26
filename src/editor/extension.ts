@@ -93,6 +93,36 @@ class LockedWidget extends WidgetType {
 	}
 }
 
+class OutcomeWidget extends WidgetType {
+	constructor(readonly cancelled: boolean) {
+		super();
+	}
+	eq(other: OutcomeWidget): boolean {
+		return other.cancelled === this.cancelled;
+	}
+	toDOM(): HTMLElement {
+		const label = this.cancelled ? "Cancelled" : "Outcome";
+		return pill("dr-outcome-pill" + (this.cancelled ? " is-cancelled" : ""), label, `${label}: how the task was resolved`, this.cancelled ? "x" : "check");
+	}
+}
+
+/** Live Preview hides a heading's "## "; projects show it as a muted marker, as in the mock-up. */
+class HeadingMarkWidget extends WidgetType {
+	constructor(readonly marks: string) {
+		super();
+	}
+	eq(other: HeadingMarkWidget): boolean {
+		return other.marks === this.marks;
+	}
+	toDOM(): HTMLElement {
+		const el = document.createElement("span");
+		el.className = "dr-heading-mark";
+		el.textContent = this.marks;
+		el.setAttribute("aria-hidden", "true");
+		return el;
+	}
+}
+
 class StandupWidget extends WidgetType {
 	eq(): boolean {
 		return true;
@@ -250,6 +280,10 @@ function build(view: EditorView, plugin: DailyRolloverPlugin): DecorationSet {
 			if (info.kind === "heading" && !sectionHasStandup(src, info.line)) cls += " dr-heading-no-standup";
 			decos.push(Decoration.line({ class: cls }).range(line.from));
 			const cursorOnLine = sel.ranges.some((r) => r.to >= line.from && r.from <= line.to);
+			if (livePreview && info.kind === "heading" && !cursorOnLine) {
+				const marks = /^#+/.exec(line.text)![0];
+				if (marks.length === 2) decos.push(Decoration.widget({ widget: new HeadingMarkWidget(marks), side: -1 }).range(line.from));
+			}
 
 			if (info.counter) {
 				const cFrom = line.from + info.counter.from;
@@ -272,13 +306,16 @@ function build(view: EditorView, plugin: DailyRolloverPlugin): DecorationSet {
 				}
 			}
 			if (info.tag) {
-				decos.push(
-					Decoration.mark({ class: "dr-pill dr-outcome-pill" + (info.cancelled ? " is-cancelled" : "") }).range(
-						line.from + info.tag.from,
-						line.from + info.tag.to,
-					),
-				);
+				const tFrom = line.from + info.tag.from;
+				const tTo = line.from + info.tag.to;
+				if (livePreview && !cursorOnLine) {
+					// A widget, not a mark: Obsidian renders "[Outcome]" as a link and splits a mark into several pills.
+					decos.push(Decoration.replace({ widget: new OutcomeWidget(!!info.cancelled) }).range(tFrom, tTo));
+				} else {
+					decos.push(Decoration.mark({ class: "dr-outcome-raw" + (info.cancelled ? " is-cancelled" : "") }).range(tFrom, tTo));
+				}
 			}
+
 		}
 	}
 	return Decoration.set(decos, true);
