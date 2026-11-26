@@ -1,19 +1,26 @@
+/*
+ * Visual language follows the design mock-up: rolled and [s] tasks are tinted cards with a 3px accent bar
+ * (grey rolled, amber stale, accent [s]); new and closed tasks stay flat; sub-bullets are muted with monospace dates.
+ */
+
 /* ---------------------------------------------------------------- Action bar */
 .daily-rollover-bar {
 	display: flex;
+	flex-wrap: wrap;
 	gap: var(--size-4-2);
 	align-items: center;
 	margin: 0 0 var(--size-4-3);
-	padding: var(--size-4-1) 0;
+	padding: var(--size-4-1) 0 var(--size-4-3);
 	border-bottom: 1px solid var(--background-modifier-border);
 }
 .daily-rollover-bar button {
 	display: inline-flex;
 	align-items: center;
-	gap: var(--size-4-1);
+	gap: var(--size-4-2);
 	font-size: var(--font-ui-small);
-	padding: var(--size-4-1) var(--size-4-3);
+	padding: var(--size-4-1) var(--size-4-4);
 	height: auto;
+	border-radius: 999px;
 }
 .daily-rollover-bar .dr-icon {
 	display: inline-flex;
@@ -27,37 +34,69 @@
 	cursor: not-allowed;
 }
 .daily-rollover-bar .dr-standup-toggle.is-active {
-	background-color: var(--interactive-accent);
-	color: var(--text-on-accent);
+	background-color: color-mix(in srgb, var(--interactive-accent) 15%, var(--background-primary));
+	box-shadow: 0 0 0 1px var(--interactive-accent);
+	color: var(--text-normal);
+}
+.daily-rollover-bar .dr-summary {
+	margin-left: auto;
+	font-size: var(--font-ui-smaller);
+	color: var(--text-muted);
+}
+.daily-rollover-bar .dr-standup-banner {
+	display: none;
+	flex-basis: 100%;
+	align-items: center;
+	gap: var(--size-4-2);
+	padding: var(--size-4-2) var(--size-4-4);
+	border-radius: var(--radius-l);
+	font-size: var(--font-ui-small);
+	color: var(--text-normal);
+	background-color: color-mix(in srgb, var(--interactive-accent) 15%, var(--background-primary));
+}
+.daily-rollover-bar.is-standup .dr-standup-banner {
+	display: flex;
 }
 
 /* ---------------------------------------------------------------- Pills */
 .dr-pill {
-	display: inline-block;
-	font-size: 0.75em;
-	line-height: 1.4;
-	padding: 0 0.5em;
-	margin: 0 0.25em;
-	border-radius: var(--radius-l, 999px);
-	vertical-align: baseline;
+	display: inline-flex;
+	align-items: center;
+	gap: 3px;
+	font-size: var(--font-ui-smaller);
+	line-height: 1.5;
+	padding: 0 0.6em;
+	margin: 0 0 0 0.4em;
+	border-radius: 999px;
+	vertical-align: 0.1em;
 	white-space: nowrap;
-}
-.dr-counter-pill {
 	color: var(--text-muted);
-	background-color: var(--background-modifier-hover);
+	background-color: var(--background-primary);
+	text-decoration: none;
 }
-.dr-counter-pill.is-stale,
+.dr-pill-icon {
+	display: inline-flex;
+}
+.dr-pill-icon svg {
+	width: 0.95em;
+	height: 0.95em;
+}
+.dr-counter-pill.is-stale {
+	color: var(--text-normal);
+	background-color: color-mix(in srgb, var(--color-yellow) 25%, var(--background-primary));
+}
 .dr-counter-raw.is-stale {
 	color: var(--text-warning);
-	background-color: rgba(var(--color-yellow-rgb), 0.15);
 }
 .dr-standup-pill {
-	color: var(--text-accent);
-	background-color: rgba(var(--color-purple-rgb), 0.15);
+	color: var(--text-normal);
+	background-color: color-mix(in srgb, var(--interactive-accent) 18%, var(--background-primary));
 	cursor: help;
 }
 .dr-outcome-pill {
+	display: inline;
 	margin: 0;
+	vertical-align: baseline;
 	color: var(--color-green);
 	background-color: rgba(var(--color-green-rgb), 0.12);
 }
@@ -66,56 +105,128 @@
 	background-color: var(--background-modifier-hover);
 }
 
-/* ---------------------------------------------------------------- Task lines */
-.markdown-source-view.mod-cm6 .cm-line.dr-rolled {
-	border-left: 2px solid var(--interactive-accent);
-	padding-left: var(--size-4-2);
+/* ---------------------------------------------------------------- Task cards */
+/*
+ * A card is the task line, its sub-bullets and (Live Preview) the rows after them. CodeMirror lines must not have
+ * vertical margins, so the gap above a card is a transparent top border, and the accent bar is an inset shadow so it
+ * follows the corner radius. List lines carry Obsidian's inline indent, so cards don't touch left padding.
+ */
+.markdown-source-view.is-live-preview .dr-card {
+	--dr-card-bg: transparent;
+	--dr-card-accent: transparent;
+	--dr-card-gap: var(--size-4-2);
+	--dr-card-pad: var(--size-4-2);
+	--dr-card-radius: var(--radius-l);
+	background-color: var(--dr-card-bg);
+	background-clip: padding-box;
+	box-shadow: inset 3px 0 0 var(--dr-card-accent);
+	transition: opacity 200ms ease, background-color 200ms ease;
 }
-.markdown-source-view.mod-cm6 .cm-line.dr-standup_yesterday {
-	background-color: rgba(var(--color-purple-rgb), 0.07);
-	border-radius: var(--radius-s);
+.markdown-source-view.is-live-preview .dr-card-first {
+	border-top: var(--dr-card-gap) solid transparent;
+	padding-top: var(--dr-card-pad);
+	/* horizontal / vertical: the vertical radius spans the transparent border, so the visible curve is round */
+	border-top-left-radius: 4px calc(4px + var(--dr-card-gap));
+	border-top-right-radius: var(--dr-card-radius) calc(var(--dr-card-radius) + var(--dr-card-gap));
 }
-.dr-update-button {
-	font-size: 0.75em;
-	height: auto;
-	padding: 0 0.6em;
-	margin-left: 0.5em;
+.markdown-source-view.is-live-preview .dr-card-last {
+	padding-bottom: var(--dr-card-pad);
+	border-bottom-left-radius: 4px;
+	border-bottom-right-radius: var(--dr-card-radius);
+}
+/* Flat cards (no background) only need a little air between tasks. */
+.markdown-source-view.is-live-preview .dr-card-new,
+.markdown-source-view.is-live-preview .dr-card-done_today,
+.markdown-source-view.is-live-preview .dr-card-cancelled_today {
+	--dr-card-gap: var(--size-2-2);
+	--dr-card-pad: var(--size-2-1);
+}
+.markdown-source-view.is-live-preview .dr-card-rolled {
+	--dr-card-bg: var(--background-secondary);
+	--dr-card-accent: var(--text-muted);
+}
+.markdown-source-view.is-live-preview .dr-card-stale {
+	--dr-card-accent: var(--color-yellow);
+}
+.markdown-source-view.is-live-preview .dr-card-standup_yesterday {
+	--dr-card-bg: var(--background-secondary);
+	--dr-card-accent: var(--interactive-accent);
+}
+
+/* Sub-bullets: muted, smaller, monospace dates. */
+.markdown-source-view.is-live-preview .cm-line.dr-child {
 	color: var(--text-muted);
-	background: transparent;
-	box-shadow: none;
-	border: 1px dashed var(--background-modifier-border);
-	opacity: 0.5;
-	transition: opacity 120ms ease-in-out;
-	vertical-align: baseline;
+	font-size: var(--font-ui-small);
 }
-.cm-line:hover .dr-update-button,
-.dr-update-button:focus-visible,
-.is-mobile .dr-update-button {
-	opacity: 1;
+.dr-child-date {
+	font-family: var(--font-monospace);
+	font-size: 0.92em;
 }
-.dr-update-button:hover {
+
+/* Rows rendered inside a card, below its lines. */
+.markdown-source-view .dr-card-row {
+	display: flex;
+	align-items: center;
+	gap: var(--size-4-1);
+	padding: var(--size-4-1) 0 0 var(--list-indent, 2.25em);
+	font-size: var(--font-ui-small);
+	color: var(--text-muted);
+}
+.dr-purge-icon,
+.dr-append-icon {
+	display: inline-flex;
+}
+.dr-purge-icon svg,
+.dr-append-icon svg {
+	width: var(--icon-xs);
+	height: var(--icon-xs);
+}
+.dr-append-row {
+	padding-top: var(--size-4-2);
+}
+.dr-append-button {
+	display: inline-flex;
+	align-items: center;
+	gap: var(--size-4-1);
+	height: auto;
+	padding: var(--size-4-1) var(--size-4-3);
+	border-radius: 999px;
+	font-size: var(--font-ui-smaller);
 	color: var(--text-normal);
+	background-color: var(--background-primary);
+	box-shadow: none;
+	border: 1px solid var(--background-modifier-border);
+	cursor: pointer;
+}
+.dr-append-button:hover {
 	border-color: var(--interactive-accent);
 }
 
 /* ---------------------------------------------------------------- Standup mode */
-.daily-rollover-standup-mode .cm-line {
-	transition: opacity 120ms ease-in-out;
+.daily-rollover-standup-mode .cm-line,
+.daily-rollover-standup-mode .dr-card-row {
+	transition: opacity 280ms ease, background-color 200ms ease;
 }
+.daily-rollover-standup-mode .dr-card:not(.dr-card-standup_yesterday),
 .daily-rollover-standup-mode .cm-line.dr-new,
 .daily-rollover-standup-mode .cm-line.dr-rolled,
 .daily-rollover-standup-mode .cm-line.dr-done_today,
 .daily-rollover-standup-mode .cm-line.dr-cancelled_today,
 .daily-rollover-standup-mode .cm-line.dr-child:not(.dr-parent-standup_yesterday) {
-	opacity: 0.25;
+	opacity: 0.22;
+}
+.daily-rollover-standup-mode .cm-line.dr-heading-no-standup {
+	opacity: 0.3;
 }
 .daily-rollover-standup-mode .cm-line.dr-child.dr-parent-standup_yesterday {
-	opacity: 0.5;
+	opacity: 0.6;
 }
-.daily-rollover-standup-mode .cm-line.dr-standup_yesterday,
-.daily-rollover-standup-mode .cm-line.dr-outcome.dr-parent-standup_yesterday,
-.daily-rollover-standup-mode .cm-line.dr-heading {
+.daily-rollover-standup-mode .cm-line.dr-outcome.dr-parent-standup_yesterday {
 	opacity: 1;
+}
+.markdown-source-view.is-live-preview.daily-rollover-standup-mode .dr-card-standup_yesterday,
+.daily-rollover-standup-mode .markdown-source-view.is-live-preview .dr-card-standup_yesterday {
+	--dr-card-bg: color-mix(in srgb, var(--interactive-accent) 12%, var(--background-primary));
 }
 
 /* ---------------------------------------------------------------- Outcome prompt */

@@ -1,7 +1,7 @@
-import { type Extension, type Range, StateEffect } from "@codemirror/state";
+import { type EditorState, type Extension, type Range, StateEffect, StateField } from "@codemirror/state";
 import { Decoration, type DecorationSet, EditorView, ViewPlugin, type ViewUpdate, WidgetType } from "@codemirror/view";
-import { Notice, editorInfoField, editorLivePreviewField, moment } from "obsidian";
-import { type LineInfo, addUpdateEdit, classifyLines } from "../markdown";
+import { Notice, editorInfoField, editorLivePreviewField, moment, setIcon } from "obsidian";
+import { type LineInfo, type LineSource, type TaskState, addUpdateEdit, classifyLines, owningTaskLine, parseTaskLine } from "../markdown";
 import type DailyRolloverPlugin from "../main";
 import { applyBlockEdit, docArray, docLines } from "./cm";
 
@@ -9,6 +9,64 @@ import { applyBlockEdit, docArray, docLines } from "./cm";
 export const refreshEffect = StateEffect.define<null>();
 
 const STANDUP_TOOLTIP = "Will be automatically removed on next rollover.";
+const LOCKED_TOOLTIP = "Rolled over from an earlier note. Close or cancel it instead of deleting it, to keep its history.";
+const HEADING_RE = /^#{1,6} /;
+const CHILD_DATE_RE = /^(\s*[-*+] )(\d[^\s:]*)/;
+
+// ---------------------------------------------------------------- Task blocks (cards)
+
+interface TaskBlock {
+	first: number; // task line (0-based)
+	last: number; // last line of the block (its last indented child, or the task line)
+	state: TaskState;
+	stale: boolean;
+}
+
+/**
+ * Task blocks in `infos`: the task line, its indented children, and any blank lines between them. A block that
+ * crosses the edge of `infos` is cut there.
+ */
+function taskBlocks(infos: LineInfo[]): TaskBlock[] {
+	const out: TaskBlock[] = [];
+	let block: TaskBlock | null = null;
+	for (const info of infos) {
+		if (info.kind === "task") {
+			block = { first: info.line, last: info.line, state: info.state!, stale: !!info.stale };
+			out.push(block);
+		} else if (info.kind === "heading") {
+			block = null;
+		} else if (info.parentLine !== undefined) {
+			if (!block || block.first !== info.parentLine) {
+				// The task line is above `infos`: start the block at the first line we have.
+				block = { first: info.line, last: info.line, state: info.parentState!, stale: false };
+				out.push(block);
+			}
+			block.last = info.line;
+		}
+	}
+	return out;
+}
+
+function cardClass(b: Pick<TaskBlock, "state" | "stale">): string {
+	return `dr-card dr-card-${b.state}` + (b.stale ? " dr-card-stale" : "");
+}
+
+/** Rolled cards end with the "Append update" row; `[s]` cards with no children end with the purge note. */
+function endsWithRow(b: TaskBlock): boolean {
+	return b.state === "rolled" || (b.state === "standup_yesterday" && b.first === b.last);
+}
+
+// ---------------------------------------------------------------- Inline widgets
+
+function pill(cls: string, text: string, title: string, icon?: string): HTMLElement {
+	const el = document.createElement("span");
+	el.className = `dr-pill ${cls}`;
+	if (icon) setIcon(el.createSpan({ cls: "dr-pill-icon" }), icon);
+	el.appendText(text);
+	el.title = title;
+	el.setAttribute("aria-label", title);
+	return el;
+}
 
 class CounterWidget extends WidgetType {
 	constructor(
@@ -21,11 +79,17 @@ class CounterWidget extends WidgetType {
 		return other.n === this.n && other.stale === this.stale;
 	}
 	toDOM(): HTMLElement {
-		const el = document.createElement("span");
-		el.className = "dr-pill dr-counter-pill" + (this.stale ? " is-stale" : "");
-		el.textContent = `${this.n}d`;
-		el.title = this.stale ? `Rolled over ${this.n} times — stale` : `Rolled over ${this.n} times`;
-		return el;
+		const title = this.stale ? `Rolled over ${this.n} times — stale` : `Rolled over ${this.n} times`;
+		return pill("dr-counter-pill" + (this.stale ? " is-stale" : ""), `${this.n}d`, title);
+	}
+}
+
+class LockedWidget extends WidgetType {
+	eq(): boolean {
+		return true;
+	}
+	toDOM(): HTMLElement {
+		return pill("dr-locked-pill", "Locked", LOCKED_TOOLTIP, "lock");
 	}
 }
 
@@ -34,42 +98,101 @@ class StandupWidget extends WidgetType {
 		return true;
 	}
 	toDOM(): HTMLElement {
-		const el = document.createElement("span");
-		el.className = "dr-pill dr-standup-pill";
-		el.textContent = "Standup";
-		el.title = STANDUP_TOOLTIP;
-		el.setAttribute("aria-label", STANDUP_TOOLTIP);
+		return pill("dr-standup-pill", "Standup", STANDUP_TOOLTIP);
+	}
+}
+
+// ---------------------------------------------------------------- Block widgets (rows inside a card)
+
+abstract class CardRowWidget extends WidgetType {
+	constructor(readonly cls: string) {
+		super();
+	}
+	eq(other: CardRowWidget): boolean {
+		return other.constructor === this.constructor && other.cls === this.cls;
+	}
+	protected row(extra: string): HTMLElement {
+		const el = document.createElement("div");
+		el.className = `dr-card-row ${extra} ${this.cls}`;
 		return el;
 	}
 }
 
-class UpdateButtonWidget extends WidgetType {
-	constructor(private plugin: DailyRolloverPlugin) {
-		super();
-	}
-	eq(): boolean {
-		return true;
+class AppendUpdateWidget extends CardRowWidget {
+	constructor(
+		cls: string,
+		private plugin: DailyRolloverPlugin,
+	) {
+		super(cls);
 	}
 	toDOM(view: EditorView): HTMLElement {
-		const el = document.createElement("button");
-		el.className = "dr-update-button";
-		el.type = "button";
-		el.textContent = "+ Update";
-		el.title = "Append a dated update under this task";
-		el.addEventListener("mousedown", (e) => e.preventDefault());
-		el.addEventListener("click", (e) => {
+		const row = this.row("dr-append-row");
+		const button = row.createEl("button", { cls: "dr-append-button", attr: { type: "button" } });
+		setIcon(button.createSpan({ cls: "dr-append-icon" }), "plus");
+		button.appendText("Append update");
+		button.title = "Append a dated update under this task";
+		button.addEventListener("mousedown", (e) => e.preventDefault());
+		button.addEventListener("click", (e) => {
 			e.preventDefault();
 			e.stopPropagation();
-			const taskLine = view.state.doc.lineAt(view.posAtDOM(el)).number - 1;
+			const lines = docArray(view.state.doc);
+			// The row sits right after the block's last line.
+			const taskLine = owningTaskLine(lines, view.state.doc.lineAt(view.posAtDOM(row)).number - 1);
+			if (taskLine === null) return;
 			const date = moment().format(this.plugin.settings.appendDateFormat);
-			applyBlockEdit(view, addUpdateEdit(docArray(view.state.doc), taskLine, date));
+			applyBlockEdit(view, addUpdateEdit(lines, taskLine, date));
 		});
-		return el;
+		return row;
 	}
 	ignoreEvent(): boolean {
 		return true;
 	}
 }
+
+class PurgeNoteWidget extends CardRowWidget {
+	toDOM(): HTMLElement {
+		const row = this.row("dr-purge-row");
+		setIcon(row.createSpan({ cls: "dr-purge-icon" }), "clock");
+		row.appendText("Auto-purges on next rollover");
+		row.title = STANDUP_TOOLTIP;
+		return row;
+	}
+}
+
+/** Block widgets can't come from a ViewPlugin, so the card rows live in a StateField over the whole note. */
+function cardRows(state: EditorState, plugin: DailyRolloverPlugin): DecorationSet {
+	if (!(state.field(editorLivePreviewField, false) ?? false)) return Decoration.none;
+	if (!plugin.dailyNotes.isDailyNote(state.field(editorInfoField, false)?.file)) return Decoration.none;
+	const doc = state.doc;
+	const infos = classifyLines(docLines(doc), 0, doc.lines - 1, plugin.settings.staleThreshold);
+	const decos: Range<Decoration>[] = [];
+	for (const b of taskBlocks(infos)) {
+		const cls = cardClass(b);
+		if (b.state === "rolled") {
+			const widget = new AppendUpdateWidget(`${cls} dr-card-last`, plugin);
+			decos.push(Decoration.widget({ widget, block: true, side: 1 }).range(doc.line(b.last + 1).to));
+		} else if (b.state === "standup_yesterday") {
+			const widget = new PurgeNoteWidget(cls + (b.first === b.last ? " dr-card-last" : ""));
+			decos.push(Decoration.widget({ widget, block: true, side: 1 }).range(doc.line(b.first + 1).to));
+		}
+	}
+	return Decoration.set(decos, true);
+}
+
+function cardRowsField(plugin: DailyRolloverPlugin): StateField<DecorationSet> {
+	return StateField.define<DecorationSet>({
+		create: (state) => cardRows(state, plugin),
+		update(value, tr) {
+			const lp = (s: EditorState) => s.field(editorLivePreviewField, false);
+			const refreshed = tr.effects.some((e) => e.is(refreshEffect));
+			if (tr.docChanged || refreshed || lp(tr.startState) !== lp(tr.state)) return cardRows(tr.state, plugin);
+			return value;
+		},
+		provide: (f) => EditorView.decorations.from(f),
+	});
+}
+
+// ---------------------------------------------------------------- Line decorations
 
 function lineClass(info: LineInfo): string | null {
 	switch (info.kind) {
@@ -86,6 +209,18 @@ function lineClass(info: LineInfo): string | null {
 	}
 }
 
+/** Whether the section under heading line `h` has a `[s]` task; standup mode dims headings without one. */
+function sectionHasStandup(src: LineSource, h: number): boolean {
+	const line = (i: number) => (Array.isArray(src) ? src[i] : (src as { line(i: number): string }).line(i));
+	for (let i = h + 1; i < src.length; i++) {
+		const text = line(i);
+		if (HEADING_RE.test(text)) return false;
+		const t = parseTaskLine(text);
+		if (t && t.indent === "" && t.state === "standup_yesterday") return true;
+	}
+	return false;
+}
+
 function build(view: EditorView, plugin: DailyRolloverPlugin): DecorationSet {
 	const file = view.state.field(editorInfoField, false)?.file;
 	if (!plugin.dailyNotes.isDailyNote(file)) return Decoration.none;
@@ -94,15 +229,25 @@ function build(view: EditorView, plugin: DailyRolloverPlugin): DecorationSet {
 	const src = docLines(doc);
 	const sel = view.state.selection;
 	const decos: Range<Decoration>[] = [];
-	const updateWidget = new UpdateButtonWidget(plugin);
 
 	for (const { from, to } of view.visibleRanges) {
 		const first = doc.lineAt(from).number - 1;
 		const last = doc.lineAt(to).number - 1;
-		for (const info of classifyLines(src, first, last, plugin.settings.staleThreshold)) {
+		const infos = classifyLines(src, first, last, plugin.settings.staleThreshold);
+
+		for (const b of taskBlocks(infos)) {
+			const closed = !(livePreview && endsWithRow(b));
+			for (let i = b.first; i <= b.last; i++) {
+				const pos = (i === b.first ? " dr-card-first" : "") + (i === b.last && closed ? " dr-card-last" : "");
+				decos.push(Decoration.line({ class: cardClass(b) + pos }).range(doc.line(i + 1).from));
+			}
+		}
+
+		for (const info of infos) {
 			const line = doc.line(info.line + 1);
-			const cls = lineClass(info);
+			let cls = lineClass(info);
 			if (!cls) continue;
+			if (info.kind === "heading" && !sectionHasStandup(src, info.line)) cls += " dr-heading-no-standup";
 			decos.push(Decoration.line({ class: cls }).range(line.from));
 			const cursorOnLine = sel.ranges.some((r) => r.to >= line.from && r.from <= line.to);
 
@@ -110,16 +255,21 @@ function build(view: EditorView, plugin: DailyRolloverPlugin): DecorationSet {
 				const cFrom = line.from + info.counter.from;
 				const cTo = line.from + info.counter.to;
 				if (livePreview && !cursorOnLine) {
+					decos.push(Decoration.widget({ widget: new LockedWidget(), side: -1 }).range(cFrom));
 					decos.push(Decoration.replace({ widget: new CounterWidget(info.counter.n, !!info.stale) }).range(cFrom, cTo));
 				} else {
 					decos.push(Decoration.mark({ class: "dr-counter-raw" + (info.stale ? " is-stale" : "") }).range(cFrom, cTo));
 				}
 			}
-			if (livePreview && info.kind === "task" && info.state === "rolled") {
-				decos.push(Decoration.widget({ widget: updateWidget, side: 1 }).range(line.to));
-			}
 			if (livePreview && info.kind === "task" && info.state === "standup_yesterday") {
 				decos.push(Decoration.widget({ widget: new StandupWidget(), side: 1 }).range(line.to));
+			}
+			if (info.kind === "update" || info.kind === "outcome") {
+				const d = CHILD_DATE_RE.exec(line.text);
+				if (d) {
+					const dFrom = line.from + d[1].length;
+					decos.push(Decoration.mark({ class: "dr-child-date" }).range(dFrom, dFrom + d[2].length));
+				}
 			}
 			if (info.tag) {
 				decos.push(
@@ -160,7 +310,7 @@ function warnOnRolledDeletion(update: ViewUpdate, plugin: DailyRolloverPlugin): 
 }
 
 export function dailyRolloverExtension(plugin: DailyRolloverPlugin): Extension {
-	return ViewPlugin.fromClass(
+	const lines = ViewPlugin.fromClass(
 		class {
 			decorations: DecorationSet;
 			constructor(view: EditorView) {
@@ -182,4 +332,5 @@ export function dailyRolloverExtension(plugin: DailyRolloverPlugin): Extension {
 		},
 		{ decorations: (v) => v.decorations },
 	);
+	return [lines, cardRowsField(plugin)];
 }

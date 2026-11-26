@@ -1,5 +1,5 @@
 import { MarkdownView, setIcon } from "obsidian";
-import { hasRolledItems } from "../markdown";
+import { classifyLines, hasRolledItems } from "../markdown";
 import type DailyRolloverPlugin from "../main";
 
 export const STANDUP_CLASS = "daily-rollover-standup-mode";
@@ -41,11 +41,14 @@ export class ActionBars {
 		const toggle = bar.querySelector<HTMLElement>(".dr-standup-toggle")!;
 		toggle.toggleClass("is-active", this.plugin.standupMode);
 		toggle.setAttr("aria-pressed", String(this.plugin.standupMode));
+		bar.toggleClass("is-standup", this.plugin.standupMode);
+
+		bar.querySelector<HTMLElement>(".dr-summary")!.setText(summary(view.editor.getValue(), this.plugin.settings.staleThreshold));
 	}
 
 	private create(view: MarkdownView): HTMLElement {
 		const bar = createDiv({ cls: BAR_CLASS });
-		const button = bar.createEl("button", { cls: "dr-rollover-button" });
+		const button = bar.createEl("button", { cls: "dr-rollover-button mod-cta" });
 		setIcon(button.createSpan({ cls: "dr-icon" }), "redo-2");
 		button.createSpan({ text: "Roll over" });
 		button.addEventListener("click", () => {
@@ -56,6 +59,12 @@ export class ActionBars {
 		setIcon(toggle.createSpan({ cls: "dr-icon" }), "users");
 		toggle.createSpan({ text: "Standup mode" });
 		toggle.addEventListener("click", () => this.plugin.toggleStandupMode());
+
+		bar.createSpan({ cls: "dr-summary" });
+
+		const banner = bar.createDiv({ cls: "dr-standup-banner", attr: { role: "status" } });
+		setIcon(banner.createSpan({ cls: "dr-icon" }), "eye");
+		banner.createSpan({ text: "Standup mode: highlighting yesterday's results." });
 		return bar;
 	}
 
@@ -69,4 +78,14 @@ export class ActionBars {
 			view.contentEl.prepend(bar);
 		}
 	}
+}
+
+/** "N tasks · M standup", counting top-level tasks of the note. */
+function summary(text: string, staleThreshold: number): string {
+	const lines = text.split("\n");
+	const tasks = classifyLines(lines, 0, lines.length - 1, staleThreshold).filter((i) => i.kind === "task");
+	const standup = tasks.filter((t) => t.state === "standup_yesterday").length;
+	const parts = [`${tasks.length} ${tasks.length === 1 ? "task" : "tasks"}`];
+	if (standup) parts.push(`${standup} standup`);
+	return parts.join(" · ");
 }
