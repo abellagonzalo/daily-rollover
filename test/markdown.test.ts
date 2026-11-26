@@ -59,7 +59,7 @@ describe("rollover", () => {
 
 	it("strips the counter from closed tasks and keeps cancelled children", () => {
 		const out = renderSections(rollover("## P\n- [-] Old idea (5d)\n  - 2026-11-26 [Outcome]: Not needed\n", opts));
-		expect(out).toBe("## P\n- [s] Old idea\n  - 2026-11-26 [Outcome]: Not needed\n");
+		expect(out).toBe("## P\n- [s] Old idea\n  - 2026-11-26 [Outcome] (cancelled): Not needed\n");
 	});
 
 	it("purges standup tasks with all children, including nested sub-tasks", () => {
@@ -170,6 +170,13 @@ describe("editing helpers", () => {
 		expect(e.lines).toEqual(["- [x] Task (2d)", "  - 2026-11-25: first", "  - 2026-11-26 [Outcome]: Shipped"]);
 	});
 
+	it("closeTaskEdit marks a cancelled outcome so it survives rollover to [s]", () => {
+		expect(closeTaskEdit(lines, 3, "-", "Not needed", "2026-11-26").lines).toEqual([
+			"- [-] Next",
+			"  - 2026-11-26 [Outcome] (cancelled): Not needed",
+		]);
+	});
+
 	it("closeTaskEdit without outcome only flips the status", () => {
 		expect(closeTaskEdit(lines, 3, "-", "  ", "2026-11-26").lines).toEqual(["- [-] Next"]);
 	});
@@ -201,5 +208,46 @@ describe("review fixes", () => {
 	it("hasTasks ignores template text without tasks", () => {
 		expect(hasTasks("# Daily\nSome template prompt\n## Project\n")).toBe(false);
 		expect(hasTasks("## Project\n- [ ] a\n")).toBe(true);
+	});
+});
+
+describe("indented lines after a blank line", () => {
+	it("roll over with their task", () => {
+		const note = `## P
+- [ ] Task
+  - 2026-11-25: first
+
+  - 2026-11-26: after a gap
+- [x] Done
+
+- [ ] Next
+`;
+		expect(renderSections(rollover(note, opts))).toBe(`## P
+- [ ] Task (1d)
+  - 2026-11-25: first
+
+  - 2026-11-26: after a gap
+- [s] Done
+- [ ] Next (1d)
+`);
+	});
+});
+
+describe("rolling over a cancelled task", () => {
+	it("marks its unmarked outcome lines as cancelled, leaving updates and marked lines alone", () => {
+		const note = `- [-] Dropped (2d)
+  - 2026-11-25: tried
+  - 2026-11-26 [Outcome]: Not needed
+  - 2026-11-26 [Outcome] (cancelled): Already marked
+- [x] Shipped
+  - 2026-11-26 [Outcome]: Done
+`;
+		expect(renderSections(rollover(note, opts))).toBe(`- [s] Dropped
+  - 2026-11-25: tried
+  - 2026-11-26 [Outcome] (cancelled): Not needed
+  - 2026-11-26 [Outcome] (cancelled): Already marked
+- [s] Shipped
+  - 2026-11-26 [Outcome]: Done
+`);
 	});
 });

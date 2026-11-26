@@ -193,12 +193,32 @@ export default class DailyRolloverPlugin extends Plugin {
 	/**
 	 * Live Preview renders tasks as <input class="task-list-item-checkbox">. Intercept clicks on open
 	 * tasks in daily notes (capture phase, before Obsidian toggles them) and show the outcome prompt.
+	 * Each pop-out window has its own document, so the listeners go on every window's document.
 	 */
 	private registerCheckboxInterception(): void {
+		const unhooks = new Map<Document, () => void>();
+		const hook = (doc: Document) => {
+			if (!unhooks.has(doc)) unhooks.set(doc, this.interceptCheckboxesIn(doc));
+		};
+		const unhook = (doc: Document) => {
+			unhooks.get(doc)?.();
+			unhooks.delete(doc);
+		};
+		this.register(() => [...unhooks.keys()].forEach(unhook));
+		hook(document);
+		this.registerEvent(this.app.workspace.on("window-open", (win) => hook(win.doc)));
+		this.registerEvent(this.app.workspace.on("window-close", (win) => unhook(win.doc)));
+		// Pop-outs restored with the workspace may already be open by the time the layout is ready.
+		this.app.workspace.onLayoutReady(() => this.app.workspace.iterateAllLeaves((leaf) => hook(leaf.getContainer().doc)));
+	}
+
+	/** Listen for checkbox clicks in `doc`; returns a function that removes the listeners. */
+	private interceptCheckboxesIn(doc: Document): () => void {
 		const target = (evt: Event): { cm: EditorView; line: number } | null => {
 			if (!this.settings.promptOutcomeOnClose) return null;
-			const el = evt.target;
-			if (!(el instanceof HTMLInputElement) || !el.matches(".task-list-item-checkbox")) return null;
+			const el = evt.target as Node | null;
+			// instanceOf, not instanceof: elements in a pop-out window come from that window's constructors.
+			if (!el?.instanceOf(HTMLInputElement) || !el.matches(".task-list-item-checkbox")) return null;
 			const editorEl = el.closest<HTMLElement>(".cm-editor");
 			const cm = editorEl ? EditorView.findFromDOM(editorEl) : null;
 			if (!cm) return null;
@@ -220,20 +240,22 @@ export default class DailyRolloverPlugin extends Plugin {
 				evt.stopImmediatePropagation();
 			}
 		};
-		this.registerDomEvent(document, "mousedown", swallow, { capture: true });
-		this.registerDomEvent(document, "pointerdown", swallow, { capture: true });
-		this.registerDomEvent(
-			document,
-			"click",
-			(evt) => {
-				const t = target(evt);
-				if (!t) return;
-				evt.preventDefault();
-				evt.stopImmediatePropagation();
-				void this.closeTask(t.cm, t.line);
-			},
-			{ capture: true },
-		);
+		const click = (evt: MouseEvent) => {
+			const t = target(evt);
+			if (!t) return;
+			evt.preventDefault();
+			evt.stopImmediatePropagation();
+			void this.closeTask(t.cm, t.line);
+		};
+		const listeners = [
+			["mousedown", swallow],
+			["pointerdown", swallow],
+			["click", click],
+		] as const;
+		for (const [type, fn] of listeners) doc.addEventListener(type, fn as EventListener, { capture: true });
+		return () => {
+			for (const [type, fn] of listeners) doc.removeEventListener(type, fn as EventListener, { capture: true });
+		};
 	}
 
 	// ------------------------------------------------------------------ Commands

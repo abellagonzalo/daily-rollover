@@ -123,7 +123,7 @@ function build(view: EditorView, plugin: DailyRolloverPlugin): DecorationSet {
 			}
 			if (info.tag) {
 				decos.push(
-					Decoration.mark({ class: `dr-pill dr-outcome-pill dr-outcome-${info.parentState}` }).range(
+					Decoration.mark({ class: "dr-pill dr-outcome-pill" + (info.cancelled ? " is-cancelled" : "") }).range(
 						line.from + info.tag.from,
 						line.from + info.tag.to,
 					),

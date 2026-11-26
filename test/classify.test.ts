@@ -48,3 +48,43 @@ describe("outcome lines with custom date formats", () => {
 		expect(info[1]).toMatchObject({ kind: "outcome", parentState: "done_today" });
 	});
 });
+
+describe("children after a blank line", () => {
+	const lines = ["- [s] Task", "  - 2026-11-25: first", "", "  - 2026-11-26 [Outcome]: Shipped", "Free text", "", "  - orphan"];
+
+	it("keep their parent", () => {
+		const info = classifyLines(lines, 0, 6, 3);
+		expect(info[3]).toMatchObject({ kind: "outcome", parentLine: 0, parentState: "standup_yesterday" });
+		expect(info[6]).toMatchObject({ kind: "other" });
+	});
+
+	it("keep their parent when the visible range starts below the gap", () => {
+		expect(classifyLines(lines, 3, 3, 3)[0]).toMatchObject({ kind: "outcome", parentLine: 0 });
+		expect(classifyLines(lines, 6, 6, 3)[0]).toMatchObject({ kind: "other" });
+	});
+});
+
+describe("outcome resolution", () => {
+	const lines = [
+		"- [s] Rolled cancel", // 0
+		"  - 2026-11-25 [Outcome] (cancelled): Not needed", // 1
+		"- [s] Rolled done", // 2
+		"  - 2026-11-25 [Outcome]: Shipped", // 3
+		"- [-] Cancelled by hand", // 4
+		"  - 2026-11-26 [Outcome]: Dropped", // 5
+	];
+	const info = classifyLines(lines, 0, lines.length - 1, 3);
+
+	it("is cancelled when the marker is present, even under [s]", () => {
+		expect(info[1]).toMatchObject({ kind: "outcome", cancelled: true, tag: { from: 15, to: 37 } });
+		expect(lines[1].slice(15, 37)).toBe("[Outcome] (cancelled):");
+	});
+
+	it("is completed under [s] without the marker", () => {
+		expect(info[3]).toMatchObject({ kind: "outcome", cancelled: false });
+	});
+
+	it("is cancelled under a [-] task without the marker", () => {
+		expect(info[5]).toMatchObject({ kind: "outcome", cancelled: true });
+	});
+});

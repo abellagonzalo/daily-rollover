@@ -10,3 +10,6 @@ These resolve gaps in `SPEC.md`.
 6. **`(Nd)` counter:** +1 per rollover, not calendar days.
 7. **Outcome prompt:** an Obsidian `Modal` (not an anchored popover). Checkbox clicks are intercepted in Live Preview only; Reading view keeps default behaviour. Enter saves; Esc closes the task without an outcome; clicking outside aborts.
 8. **Tooling:** sample-plugin layout (TypeScript + esbuild), Vitest unit tests on the pure `src/markdown.ts` module, GitHub Actions release on tag (BRAT-installable). No community directory submission.
+9. **Cancelled outcomes:** closing as *Cancelled* writes `  - YYYY-MM-DD [Outcome] (cancelled): text`, because `[s]` loses the difference between `[x]` and `[-]`. Rollover adds the marker to unmarked outcome lines under a `[-]` task (lines typed by hand or written before the marker existed). In the editor, an outcome counts as cancelled when it has the marker or its task is `[-]`.
+10. **Blank lines inside a task block:** an indented line belongs to the task above it even after one or more blank lines. Blank lines at the end of a block are not part of it.
+11. **Pop-out windows:** checkbox clicks are caught in every window, including pop-outs opened before or after the plugin loads.

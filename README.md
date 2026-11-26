@@ -30,8 +30,9 @@ Tasks live under `## Project` headings:
 | `- [s] Task` | standup (yesterday's result) | deleted together with its sub-bullets |
 | `  - YYYY-MM-DD: text` | update | kept with its task |
 | `  - YYYY-MM-DD [Outcome]: text` | outcome | kept with its task |
+| `  - YYYY-MM-DD [Outcome] (cancelled): text` | outcome of a cancelled task | kept with its task |
 
-Indented lines stay attached to their task. Only task blocks are rolled over: free text, frontmatter and H1 titles stay in the old note. Projects left with no tasks are dropped (configurable).
+Indented lines stay attached to their task, even after a blank line. A cancelled task's outcome is marked `(cancelled)` because `[s]` doesn't say how the task was closed; the marker keeps its label grey after rollover. Only task blocks are rolled over: free text, frontmatter and H1 titles stay in the old note. Projects left with no tasks are dropped (configurable).
 
 ## Usage
 

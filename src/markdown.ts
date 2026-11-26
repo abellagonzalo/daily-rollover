@@ -14,7 +14,29 @@ const TASK_RE = /^(\s*)[-*+] \[(.)\] ?(.*)$/;
 const COUNTER_RE = /\s*\((\d+)d\)\s*$/;
 const H2_RE = /^## +(.*?)\s*$/;
 const HEADING_RE = /^(#{1,6}) /;
-export const OUTCOME_RE = /^(\s*)[-*+] (.+?) (\[Outcome\]:)(.*)$/;
+const OUTCOME_TAG = "[Outcome]";
+// [s] doesn't record how a task was closed, so a cancelled outcome carries the marker itself.
+const CANCELLED_MARK = "(cancelled)";
+const escapeRe = (t: string) => t.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+// Groups: 1 indent, 2 date, 3 full tag, 4 cancelled marker (if any), 5 outcome text.
+export const OUTCOME_RE = new RegExp(`^(\\s*)[-*+] (.+?) (${escapeRe(OUTCOME_TAG)}( ${escapeRe(CANCELLED_MARK)})?:)(.*)$`);
+
+function outcomeTag(cancelled: boolean): string {
+	return cancelled ? `${OUTCOME_TAG} ${CANCELLED_MARK}:` : `${OUTCOME_TAG}:`;
+}
+
+/** Add the cancelled marker to an unmarked [Outcome] line; other lines are returned unchanged. */
+function markOutcomeCancelled(line: string): string {
+	const o = OUTCOME_RE.exec(line);
+	if (!o || o[4]) return line;
+	const at = outcomeTagStart(line, o);
+	return line.slice(0, at) + outcomeTag(true) + line.slice(at + o[3].length);
+}
+
+/** Char offset of the tag (group 3) within a line matched by OUTCOME_RE. */
+function outcomeTagStart(line: string, o: RegExpExecArray): number {
+	return o[1].length + line.slice(o[1].length).indexOf(o[3]);
+}
 
 export function stateOf(status: string, counter: number | null): TaskState {
 	switch (status) {
@@ -64,14 +86,15 @@ function leadingWhitespace(line: string): string {
 
 /**
  * Index of the last line belonging to the block that starts at `start`
- * (the line itself plus every following non-blank line indented deeper).
+ * (the line itself plus every following line indented deeper). Blank lines belong to the block
+ * only when an indented line follows them; trailing blank lines are left out.
  */
 export function blockEnd(lines: string[], start: number): number {
 	const base = indentWidth(lines[start]);
 	let end = start;
 	for (let i = start + 1; i < lines.length; i++) {
 		const l = lines[i];
-		if (l.trim() === "") break;
+		if (l.trim() === "") continue;
 		if (indentWidth(l) <= base) break;
 		end = i;
 	}
@@ -165,8 +188,10 @@ export function transformTask(block: TaskBlock): string[] | null {
 		case "standup_yesterday":
 			return null;
 		case "done_today":
-		case "cancelled_today":
 			return [`- [s] ${stripCounter(task.text)}`, ...children];
+		case "cancelled_today":
+			// [s] forgets that the task was cancelled, so its outcome lines must remember it.
+			return [`- [s] ${stripCounter(task.text)}`, ...children.map(markOutcomeCancelled)];
 		case "new":
 		case "rolled": {
 			const n = (task.counter ?? 0) + 1;
@@ -329,7 +354,7 @@ export function closeTaskEdit(lines: string[], taskLine: number, status: CloseSt
 	const block = lines.slice(taskLine, end + 1);
 	block[0] = block[0].replace(/\[.\]/, `[${status}]`);
 	const text = outcome.trim();
-	if (text) block.push(`${childIndent(lines, taskLine)}- ${date} [Outcome]: ${text}`);
+	if (text) block.push(`${childIndent(lines, taskLine)}- ${date} ${outcomeTag(status === "-")} ${text}`);
 	return { fromLine: taskLine, toLine: end, lines: block };
 }
 
@@ -374,7 +399,8 @@ export interface LineInfo {
 	counter?: { n: number; from: number; to: number }; // char offsets of "(Nd)" in the line
 	parentLine?: number;
 	parentState?: TaskState; // for lines inside a task block
-	tag?: { from: number; to: number }; // char offsets of "[Outcome]:"
+	tag?: { from: number; to: number }; // char offsets of "[Outcome]:" or "[Outcome] (cancelled):"
+	cancelled?: boolean; // outcome lines: the task was cancelled (marker on the line, or a [-] parent)
 }
 
 const COUNTER_POS_RE = /\((\d+)d\)\s*$/;
@@ -385,7 +411,7 @@ const MAX_PARENT_LOOKBACK = 300;
 function findParent(src: LineSource, i: number): number | null {
 	for (let j = i - 1; j >= 0 && i - j <= MAX_PARENT_LOOKBACK; j--) {
 		const l = lineAt(src, j);
-		if (l.trim() === "") return null;
+		if (l.trim() === "") continue;
 		if (indentWidth(l) === 0) return parseTaskLine(l) ? j : null;
 	}
 	return null;
@@ -395,15 +421,17 @@ function findParent(src: LineSource, i: number): number | null {
 export function classifyLines(src: LineSource, first: number, last: number, staleThreshold: number): LineInfo[] {
 	const out: LineInfo[] = [];
 	let parent: { line: number; state: TaskState } | null = null;
+	let parentSearched = false; // the parent of indented lines at the top of the range lies above `first`
 	for (let i = first; i <= last && i < src.length; i++) {
 		const text = lineAt(src, i);
 		if (text.trim() === "") {
-			parent = null;
+			// A blank line doesn't end a task block: an indented line after it still belongs to the task.
 			out.push({ line: i, kind: "other" });
 			continue;
 		}
 		if (indentWidth(text) === 0) {
 			parent = null;
+			parentSearched = true;
 			if (HEADING_RE.test(text)) {
 				out.push({ line: i, kind: "heading" });
 				continue;
@@ -426,7 +454,8 @@ export function classifyLines(src: LineSource, first: number, last: number, stal
 			out.push(info);
 			continue;
 		}
-		if (parent === null && i === first) {
+		if (parent === null && !parentSearched) {
+			parentSearched = true;
 			const p = findParent(src, i);
 			if (p !== null) parent = { line: p, state: parseTaskLine(lineAt(src, p))!.state };
 		}
@@ -437,8 +466,10 @@ export function classifyLines(src: LineSource, first: number, last: number, stal
 		const base = { line: i, parentLine: parent.line, parentState: parent.state };
 		const o = OUTCOME_RE.exec(text);
 		if (o) {
-			const from = text.indexOf("[Outcome]:");
-			out.push({ ...base, kind: "outcome", tag: { from, to: from + "[Outcome]:".length } });
+			const tagText = o[3];
+			const from = outcomeTagStart(text, o);
+			const cancelled = o[4] !== undefined || parent.state === "cancelled_today";
+			out.push({ ...base, kind: "outcome", cancelled, tag: { from, to: from + tagText.length } });
 		} else if (DATED_UPDATE_RE.test(text)) {
 			out.push({ ...base, kind: "update" });
 		} else {
