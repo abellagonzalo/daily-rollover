@@ -10,6 +10,7 @@ export interface DailyRolloverSettings {
 	autoRollover: boolean;
 	promptOutcomeOnClose: boolean;
 	warnOnRolledDeletion: boolean;
+	lockUpdates: boolean;
 }
 
 export const DEFAULT_SETTINGS: DailyRolloverSettings = {
@@ -21,6 +22,7 @@ export const DEFAULT_SETTINGS: DailyRolloverSettings = {
 	autoRollover: false,
 	promptOutcomeOnClose: true,
 	warnOnRolledDeletion: false,
+	lockUpdates: true,
 };
 
 export class DailyRolloverSettingTab extends PluginSettingTab {
@@ -119,6 +121,16 @@ export class DailyRolloverSettingTab extends PluginSettingTab {
 			.addToggle((t) =>
 				t.setValue(s.warnOnRolledDeletion).onChange(async (v) => {
 					s.warnOnRolledDeletion = v;
+					await save();
+				}),
+			);
+
+		new Setting(containerEl)
+			.setName("Lock updates")
+			.setDesc("Update and outcome lines can't be edited or deleted on their own. Add updates with the Append update button.")
+			.addToggle((t) =>
+				t.setValue(s.lockUpdates).onChange(async (v) => {
+					s.lockUpdates = v;
 					await save();
 				}),
 			);

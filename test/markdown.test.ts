@@ -181,14 +181,14 @@ describe("editing helpers", () => {
 		expect(closeTaskEdit(lines, 3, "-", "  ", "2026-11-26").lines).toEqual(["- [-] Next"]);
 	});
 
-	it("addUpdateEdit adds a dated line and puts the cursor at its end", () => {
-		const e = addUpdateEdit(lines, 3, "2026-11-26");
-		expect(e.lines).toEqual(["- [ ] Next", "  - 2026-11-26: "]);
-		expect(e.cursor).toEqual({ line: 4, ch: 16 });
+	it("addUpdateEdit adds a dated line with the update text", () => {
+		const e = addUpdateEdit(lines, 3, "2026-11-26", "  Shipped it ");
+		expect(e.lines).toEqual(["- [ ] Next", "  - 2026-11-26: Shipped it"]);
+		expect(e.cursor).toBeUndefined();
 	});
 
 	it("addUpdateEdit reuses tab indentation of existing children", () => {
-		expect(addUpdateEdit(["- [ ] T", "\t- old"], 0, "D").lines).toEqual(["- [ ] T", "\t- old", "\t- D: "]);
+		expect(addUpdateEdit(["- [ ] T", "\t- old"], 0, "D", "x").lines).toEqual(["- [ ] T", "\t- old", "\t- D: x"]);
 	});
 
 	it("owningTaskLine finds the parent from a child line", () => {

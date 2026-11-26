@@ -95,6 +95,57 @@ export function openOutcomeModal(app: App, taskText: string): Promise<OutcomeRes
 	return new Promise((resolve) => new OutcomeModal(app, taskText, resolve).open());
 }
 
+/** Prompt for the text of a new update. Enter saves; Esc, clicking outside or an empty text adds nothing. */
+export class UpdateModal extends Modal {
+	private settled = false;
+
+	constructor(
+		app: App,
+		private taskText: string,
+		private onDone: (text: string | null) => void,
+	) {
+		super(app);
+	}
+
+	onOpen(): void {
+		this.modalEl.addClass("daily-rollover-outcome-modal");
+		const { contentEl } = this;
+		contentEl.empty();
+		contentEl.createDiv({ cls: "dr-outcome-task", text: this.taskText });
+		const input = contentEl.createEl("input", {
+			cls: "dr-outcome-input",
+			attr: { type: "text", placeholder: "What happened today?", enterkeyhint: "done" },
+		});
+		input.addEventListener("keydown", (e) => {
+			if (e.key === "Enter" && !e.isComposing) {
+				e.preventDefault();
+				this.finish(input.value.trim() || null);
+			}
+		});
+		contentEl.createDiv({ cls: "dr-outcome-hint", text: "Enter to add · Esc to cancel · Updates can't be edited afterwards" });
+		window.setTimeout(() => input.focus(), 0);
+	}
+
+	private finish(text: string | null): void {
+		if (this.settled) return;
+		this.settled = true;
+		this.close();
+		this.onDone(text);
+	}
+
+	onClose(): void {
+		this.contentEl.empty();
+		if (!this.settled) {
+			this.settled = true;
+			this.onDone(null);
+		}
+	}
+}
+
+export function openUpdateModal(app: App, taskText: string): Promise<string | null> {
+	return new Promise((resolve) => new UpdateModal(app, taskText, resolve).open());
+}
+
 export class ConfirmModal extends Modal {
 	private answered = false;
 

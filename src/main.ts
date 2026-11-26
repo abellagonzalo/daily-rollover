@@ -4,6 +4,7 @@ import { DailyNotes } from "./dailyNotes";
 import { applyBlockEdit, applyText, cmOf, docArray } from "./editor/cm";
 import { dailyRolloverExtension, refreshEffect } from "./editor/extension";
 import {
+	addUpdateEdit,
 	closeTaskEdit,
 	hasContent,
 	hasRolledItems,
@@ -17,7 +18,7 @@ import {
 import { DEFAULT_SETTINGS, type DailyRolloverSettings, DailyRolloverSettingTab } from "./settings";
 import { ActionBars } from "./ui/actionBar";
 import { INSPECTOR_VIEW, InspectorView } from "./ui/inspector";
-import { confirm, openOutcomeModal } from "./ui/modals";
+import { confirm, openOutcomeModal, openUpdateModal } from "./ui/modals";
 
 export default class DailyRolloverPlugin extends Plugin {
 	settings: DailyRolloverSettings = { ...DEFAULT_SETTINGS };
@@ -185,6 +186,21 @@ export default class DailyRolloverPlugin extends Plugin {
 		applyBlockEdit(cm, closeTaskEdit(lines, taskLine, result.status, result.outcome, this.today()));
 	}
 
+	/** Prompt for an update and append it, dated today, under the top-level task at `taskLine` (0-based). */
+	async addUpdate(cm: EditorView, taskLine: number): Promise<void> {
+		const original = cm.state.doc.line(taskLine + 1).text;
+		const task = parseTaskLine(original);
+		if (!task) return;
+		const text = await openUpdateModal(this.app, stripCounter(task.text));
+		if (!text) return;
+		const lines = docArray(cm.state.doc);
+		if (lines[taskLine] !== original) {
+			new Notice("Daily Rollover: the task changed while the prompt was open; no update was added.");
+			return;
+		}
+		applyBlockEdit(cm, addUpdateEdit(lines, taskLine, this.today(), text));
+	}
+
 	private isOpenTask(text: string): boolean {
 		const t = parseTaskLine(text);
 		return !!t && t.indent === "" && (t.state === "new" || t.state === "rolled");
@@ -299,6 +315,21 @@ export default class DailyRolloverPlugin extends Plugin {
 				const taskLine = owningTaskLine(lines, editor.getCursor().line);
 				if (taskLine === null || !this.isOpenTask(lines[taskLine])) return false;
 				if (!checking) void this.closeTask(cm, taskLine);
+				return true;
+			},
+		});
+
+		this.addCommand({
+			id: "add-update",
+			name: "Add update to task",
+			editorCheckCallback: (checking, editor, ctx) => {
+				if (!(ctx instanceof MarkdownView) || !this.dailyNotes.isDailyNote(ctx.file)) return false;
+				const cm = cmOf(ctx);
+				if (!cm) return false;
+				const lines = docArray(cm.state.doc);
+				const taskLine = owningTaskLine(lines, editor.getCursor().line);
+				if (taskLine === null || !this.isOpenTask(lines[taskLine])) return false;
+				if (!checking) void this.addUpdate(cm, taskLine);
 				return true;
 			},
 		});

@@ -1,9 +1,10 @@
-import { type EditorState, type Extension, type Range, StateEffect, StateField } from "@codemirror/state";
+import { EditorState, type Extension, type Range, StateEffect, StateField } from "@codemirror/state";
 import { Decoration, type DecorationSet, EditorView, ViewPlugin, type ViewUpdate, WidgetType } from "@codemirror/view";
 import { Notice, editorInfoField, editorLivePreviewField, moment, setIcon } from "obsidian";
-import { type LineInfo, type LineSource, type TaskState, addUpdateEdit, classifyLines, owningTaskLine, parseTaskLine } from "../markdown";
+import { type LineInfo, type LineSource, type TaskState, classifyLines, owningTaskLine, parseTaskLine } from "../markdown";
 import type DailyRolloverPlugin from "../main";
-import { applyBlockEdit, docArray, docLines } from "./cm";
+import { docArray, docLines } from "./cm";
+import { breaksLockedLines, isLockableEdit } from "./lock";
 
 /** Dispatch to force decorations to recompute (e.g. after a settings change). */
 export const refreshEffect = StateEffect.define<null>();
@@ -51,9 +52,14 @@ function cardClass(b: Pick<TaskBlock, "state" | "stale">): string {
 	return `dr-card dr-card-${b.state}` + (b.stale ? " dr-card-stale" : "");
 }
 
-/** Rolled cards end with the "Append update" row; `[s]` cards with no children end with the purge note. */
+/** Open tasks (new and rolled) can take updates. */
+function isOpen(b: Pick<TaskBlock, "state">): boolean {
+	return b.state === "new" || b.state === "rolled";
+}
+
+/** Open cards end with the "Append update" row; `[s]` cards with no children end with the purge note. */
 function endsWithRow(b: TaskBlock): boolean {
-	return b.state === "rolled" || (b.state === "standup_yesterday" && b.first === b.last);
+	return isOpen(b) || (b.state === "standup_yesterday" && b.first === b.last);
 }
 
 // ---------------------------------------------------------------- Inline widgets
@@ -107,6 +113,33 @@ class OutcomeWidget extends WidgetType {
 }
 
 /** Live Preview hides a heading's "## "; projects show it as a muted marker, as in the mock-up. */
+/** "Nov 26" for dates in the current year, "Nov 26, 2025" otherwise; null if `raw` isn't a date in `format`. */
+function shortDate(raw: string, format: string): string | null {
+	const m = moment(raw, format, true);
+	if (!m.isValid()) return null;
+	return m.format(m.year() === moment().year() ? "MMM D" : "MMM D, YYYY");
+}
+
+/** Live Preview shows update and outcome dates short ("Nov 26"); the full date is in the tooltip. */
+class DateWidget extends WidgetType {
+	constructor(
+		readonly label: string,
+		readonly raw: string,
+	) {
+		super();
+	}
+	eq(other: DateWidget): boolean {
+		return other.label === this.label && other.raw === this.raw;
+	}
+	toDOM(): HTMLElement {
+		const el = document.createElement("span");
+		el.className = "dr-child-date";
+		el.textContent = this.label;
+		el.title = this.raw;
+		return el;
+	}
+}
+
 class HeadingMarkWidget extends WidgetType {
 	constructor(readonly marks: string) {
 		super();
@@ -169,8 +202,7 @@ class AppendUpdateWidget extends CardRowWidget {
 			// The row sits right after the block's last line.
 			const taskLine = owningTaskLine(lines, view.state.doc.lineAt(view.posAtDOM(row)).number - 1);
 			if (taskLine === null) return;
-			const date = moment().format(this.plugin.settings.appendDateFormat);
-			applyBlockEdit(view, addUpdateEdit(lines, taskLine, date));
+			void this.plugin.addUpdate(view, taskLine);
 		});
 		return row;
 	}
@@ -198,7 +230,7 @@ function cardRows(state: EditorState, plugin: DailyRolloverPlugin): DecorationSe
 	const decos: Range<Decoration>[] = [];
 	for (const b of taskBlocks(infos)) {
 		const cls = cardClass(b);
-		if (b.state === "rolled") {
+		if (isOpen(b)) {
 			const widget = new AppendUpdateWidget(`${cls} dr-card-last`, plugin);
 			decos.push(Decoration.widget({ widget, block: true, side: 1 }).range(doc.line(b.last + 1).to));
 		} else if (b.state === "standup_yesterday") {
@@ -302,7 +334,10 @@ function build(view: EditorView, plugin: DailyRolloverPlugin): DecorationSet {
 				const d = CHILD_DATE_RE.exec(line.text);
 				if (d) {
 					const dFrom = line.from + d[1].length;
-					decos.push(Decoration.mark({ class: "dr-child-date" }).range(dFrom, dFrom + d[2].length));
+					const dTo = dFrom + d[2].length;
+					const label = livePreview && !cursorOnLine ? shortDate(d[2], plugin.settings.appendDateFormat) : null;
+					if (label) decos.push(Decoration.replace({ widget: new DateWidget(label, d[2]) }).range(dFrom, dTo));
+					else decos.push(Decoration.mark({ class: "dr-child-date" }).range(dFrom, dTo));
 				}
 			}
 			if (info.tag) {
@@ -324,6 +359,21 @@ function build(view: EditorView, plugin: DailyRolloverPlugin): DecorationSet {
 }
 
 let lastWarning = 0;
+let lastLockNotice = 0;
+
+/** Rejects user edits that change update or outcome lines (see `breaksLockedLines`). */
+function updateLock(plugin: DailyRolloverPlugin): Extension {
+	return EditorState.transactionFilter.of((tr) => {
+		if (!plugin.settings.lockUpdates || !isLockableEdit(tr)) return tr;
+		if (!plugin.dailyNotes.isDailyNote(tr.startState.field(editorInfoField, false)?.file)) return tr;
+		if (!breaksLockedLines(tr, plugin.settings.staleThreshold)) return tr;
+		if (Date.now() - lastLockNotice > 3000) {
+			lastLockNotice = Date.now();
+			new Notice("Updates can't be edited. Add a new update instead.");
+		}
+		return [];
+	});
+}
 
 function warnOnRolledDeletion(update: ViewUpdate, plugin: DailyRolloverPlugin): void {
 	if (!plugin.settings.warnOnRolledDeletion || !update.docChanged) return;
@@ -371,5 +421,5 @@ export function dailyRolloverExtension(plugin: DailyRolloverPlugin): Extension {
 		},
 		{ decorations: (v) => v.decorations },
 	);
-	return [lines, cardRowsField(plugin)];
+	return [lines, cardRowsField(plugin), updateLock(plugin)];
 }

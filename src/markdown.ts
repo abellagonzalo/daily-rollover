@@ -358,18 +358,12 @@ export function closeTaskEdit(lines: string[], taskLine: number, status: CloseSt
 	return { fromLine: taskLine, toLine: end, lines: block };
 }
 
-/** Append an empty dated update line under the task's existing children; cursor goes to its end. */
-export function addUpdateEdit(lines: string[], taskLine: number, date: string): BlockEdit {
+/** Append a dated update line `- <date>: <text>` under the task's existing children. */
+export function addUpdateEdit(lines: string[], taskLine: number, date: string, text: string): BlockEdit {
 	const end = blockEnd(lines, taskLine);
 	const block = lines.slice(taskLine, end + 1);
-	const newLine = `${childIndent(lines, taskLine)}- ${date}: `;
-	block.push(newLine);
-	return {
-		fromLine: taskLine,
-		toLine: end,
-		lines: block,
-		cursor: { line: taskLine + block.length - 1, ch: newLine.length },
-	};
+	block.push(`${childIndent(lines, taskLine)}- ${date}: ${text.trim()}`);
+	return { fromLine: taskLine, toLine: end, lines: block };
 }
 
 /** Pick the item with the latest date strictly before `current`. */

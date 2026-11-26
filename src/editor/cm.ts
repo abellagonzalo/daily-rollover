@@ -2,6 +2,7 @@ import type { Text } from "@codemirror/state";
 import { EditorView } from "@codemirror/view";
 import { MarkdownView } from "obsidian";
 import { type BlockEdit, type LineSource, minimalChange } from "../markdown";
+import { PLUGIN_EVENT } from "./lock";
 
 /** 0-based line access over a CM6 document, without copying it. */
 export function docLines(doc: Text): LineSource {
@@ -30,12 +31,12 @@ export function applyBlockEdit(view: EditorView, edit: BlockEdit): void {
 		const offset = edit.lines.slice(0, edit.cursor.line - edit.fromLine).reduce((n, l) => n + l.length + 1, 0);
 		selection = { anchor: from + offset + edit.cursor.ch };
 	}
-	view.dispatch({ changes: { from, to, insert }, selection, userEvent: "input.daily-rollover", scrollIntoView: !!selection });
+	view.dispatch({ changes: { from, to, insert }, selection, userEvent: PLUGIN_EVENT, scrollIntoView: !!selection });
 	if (selection) view.focus();
 }
 
 /** Replace the whole document with `next`, touching only the changed span (keeps undo and cursor sane). */
 export function applyText(view: EditorView, next: string): void {
 	const change = minimalChange(view.state.doc.toString(), next);
-	if (change) view.dispatch({ changes: change, userEvent: "input.daily-rollover" });
+	if (change) view.dispatch({ changes: change, userEvent: PLUGIN_EVENT });
 }
