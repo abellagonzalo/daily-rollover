@@ -309,8 +309,10 @@ function build(view: EditorView, plugin: DailyRolloverPlugin): DecorationSet {
 				const tFrom = line.from + info.tag.from;
 				const tTo = line.from + info.tag.to;
 				if (livePreview && !cursorOnLine) {
-					// A widget, not a mark: Obsidian renders "[Outcome]" as a link and splits a mark into several pills.
-					decos.push(Decoration.replace({ widget: new OutcomeWidget(!!info.cancelled) }).range(tFrom, tTo));
+					// Obsidian renders "[Outcome]" as a link with its own decorations, which split a mark into several
+					// pills and swallow a replace widget. So hide the raw tag with a mark and put the pill in front of it.
+					decos.push(Decoration.widget({ widget: new OutcomeWidget(!!info.cancelled), side: -1 }).range(tFrom));
+					decos.push(Decoration.mark({ class: "dr-outcome-hidden" }).range(tFrom, tTo));
 				} else {
 					decos.push(Decoration.mark({ class: "dr-outcome-raw" + (info.cancelled ? " is-cancelled" : "") }).range(tFrom, tTo));
 				}
