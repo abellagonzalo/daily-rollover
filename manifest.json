@@ -1,7 +1,7 @@
 {
   "id": "daily-rollover",
   "name": "Daily Rollover",
-  "version": "0.1.0",
+  "version": "0.2.0",
   "minAppVersion": "1.5.0",
   "description": "Rolling daily log: roll open tasks forward, close them with outcomes, and review yesterday in standup mode.",
   "author": "Gonzalo Abella",

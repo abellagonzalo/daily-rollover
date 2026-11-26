@@ -1,6 +1,6 @@
 {
   "name": "daily-rollover",
-  "version": "0.1.0",
+  "version": "0.2.0",
   "description": "Obsidian plugin: rolling daily log with task rollover, outcomes and standup mode.",
   "main": "main.js",
   "private": true,
@@ -11,7 +11,11 @@
     "test": "vitest run",
     "typecheck": "tsc --noEmit"
   },
-  "keywords": ["obsidian", "obsidian-plugin", "daily-notes"],
+  "keywords": [
+    "obsidian",
+    "obsidian-plugin",
+    "daily-notes"
+  ],
   "author": "Gonzalo Abella",
   "license": "MIT",
   "devDependencies": {
