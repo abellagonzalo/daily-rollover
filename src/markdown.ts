@@ -366,6 +366,39 @@ export function addUpdateEdit(lines: string[], taskLine: number, date: string, t
 	return { fromLine: taskLine, toLine: end, lines: block };
 }
 
+/** The H2 project heading line at or above line `n`, or null if `n` is outside a project (before any H2, or after an H1). */
+export function projectHeadingLine(lines: string[], n: number): number | null {
+	for (let i = Math.min(n, lines.length - 1); i >= 0; i--) {
+		const h = HEADING_RE.exec(lines[i]);
+		if (h && h[1].length <= 2) return h[1].length === 2 ? i : null;
+	}
+	return null;
+}
+
+/**
+ * The last line of the project under H2 line `headingLine`: the end of its last top-level task block, or the
+ * heading itself when it has no tasks.
+ */
+export function projectEnd(lines: string[], headingLine: number): number {
+	let end = headingLine;
+	for (let i = headingLine + 1; i < lines.length; i++) {
+		const h = HEADING_RE.exec(lines[i]);
+		if (h && h[1].length <= 2) break;
+		const t = parseTaskLine(lines[i]);
+		if (t && t.indent === "") {
+			end = blockEnd(lines, i);
+			i = end;
+		}
+	}
+	return end;
+}
+
+/** Insert an empty open task `- [ ] ` at the end of the project under H2 line `headingLine`, with the cursor on it. */
+export function addTaskEdit(lines: string[], headingLine: number): BlockEdit {
+	const at = projectEnd(lines, headingLine);
+	return { fromLine: at, toLine: at, lines: [lines[at], "- [ ] "], cursor: { line: at + 1, ch: 6 } };
+}
+
 /** Pick the item with the latest date strictly before `current`. */
 export function pickPrevious<T>(items: { date: number; item: T }[], current: number): T | null {
 	let best: { date: number; item: T } | null = null;

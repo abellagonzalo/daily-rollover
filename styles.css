@@ -326,6 +326,18 @@
 .dr-append-button:hover {
 	border-color: var(--interactive-accent);
 }
+/* Outside any card: lines up with the cards' left edge, with a dashed button so it reads as a placeholder task. */
+.markdown-source-view .dr-card-row.dr-add-task-row {
+	padding: var(--size-4-2) 0 0;
+}
+.dr-add-task-button {
+	color: var(--text-muted);
+	background-color: transparent;
+	border-style: dashed;
+}
+.dr-add-task-button:hover {
+	color: var(--text-normal);
+}
 
 /* ---------------------------------------------------------------- Standup mode */
 .daily-rollover-standup-mode .cm-line,

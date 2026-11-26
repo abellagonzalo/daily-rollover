@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 import {
+	addTaskEdit,
 	addUpdateEdit,
 	closeTaskEdit,
 	hasContent,
@@ -10,6 +11,8 @@ import {
 	parseNote,
 	parseTaskLine,
 	pickPrevious,
+	projectEnd,
+	projectHeadingLine,
 	renderSections,
 	rollover,
 } from "../src/markdown";
@@ -249,5 +252,27 @@ describe("rolling over a cancelled task", () => {
 - [s] Shipped
   - 2026-11-26 [Outcome]: Done
 `);
+	});
+});
+
+describe("adding a task to a project", () => {
+	const note = ["## A", "- [ ] one", "  - 2026-11-26: upd", "", "Some note", "## B", "", "# Other", "- [ ] loose"];
+
+	it("projectHeadingLine finds the H2 above, but not across an H1", () => {
+		expect(projectHeadingLine(note, 2)).toBe(0);
+		expect(projectHeadingLine(note, 0)).toBe(0);
+		expect(projectHeadingLine(note, 6)).toBe(5);
+		expect(projectHeadingLine(note, 8)).toBeNull();
+	});
+
+	it("projectEnd is the end of the last task block, or the heading when there are none", () => {
+		expect(projectEnd(note, 0)).toBe(2);
+		expect(projectEnd(note, 5)).toBe(5);
+	});
+
+	it("addTaskEdit inserts an empty task after the last block and puts the cursor on it", () => {
+		const e = addTaskEdit(note, 0);
+		expect(e).toEqual({ fromLine: 2, toLine: 2, lines: ["  - 2026-11-26: upd", "- [ ] "], cursor: { line: 3, ch: 6 } });
+		expect(addTaskEdit(note, 5).lines).toEqual(["## B", "- [ ] "]);
 	});
 });

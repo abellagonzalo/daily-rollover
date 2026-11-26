@@ -1,9 +1,19 @@
 import { EditorState, type Extension, type Range, StateEffect, StateField } from "@codemirror/state";
 import { Decoration, type DecorationSet, EditorView, ViewPlugin, type ViewUpdate, WidgetType } from "@codemirror/view";
 import { Notice, editorInfoField, editorLivePreviewField, moment, setIcon } from "obsidian";
-import { type LineInfo, type LineSource, type TaskState, classifyLines, owningTaskLine, parseTaskLine } from "../markdown";
+import {
+	type LineInfo,
+	type LineSource,
+	type TaskState,
+	addTaskEdit,
+	classifyLines,
+	owningTaskLine,
+	parseTaskLine,
+	projectEnd,
+	projectHeadingLine,
+} from "../markdown";
 import type DailyRolloverPlugin from "../main";
-import { docArray, docLines } from "./cm";
+import { applyBlockEdit, docArray, docLines } from "./cm";
 import { breaksLockedLines, isLockableEdit } from "./lock";
 
 /** Dispatch to force decorations to recompute (e.g. after a settings change). */
@@ -211,6 +221,31 @@ class AppendUpdateWidget extends CardRowWidget {
 	}
 }
 
+/** Ends every project: adds an empty task after its last one and puts the cursor on it. */
+class AddTaskWidget extends CardRowWidget {
+	toDOM(view: EditorView): HTMLElement {
+		const row = this.row("dr-add-task-row");
+		const button = row.createEl("button", { cls: "dr-append-button dr-add-task-button", attr: { type: "button" } });
+		setIcon(button.createSpan({ cls: "dr-append-icon" }), "plus");
+		button.appendText("Add task");
+		button.title = "Add a new task to this project";
+		button.addEventListener("mousedown", (e) => e.preventDefault());
+		button.addEventListener("click", (e) => {
+			e.preventDefault();
+			e.stopPropagation();
+			const lines = docArray(view.state.doc);
+			// The row sits right after the project's last line.
+			const heading = projectHeadingLine(lines, view.state.doc.lineAt(view.posAtDOM(row)).number - 1);
+			if (heading === null) return;
+			applyBlockEdit(view, addTaskEdit(lines, heading));
+		});
+		return row;
+	}
+	ignoreEvent(): boolean {
+		return true;
+	}
+}
+
 class PurgeNoteWidget extends CardRowWidget {
 	toDOM(): HTMLElement {
 		const row = this.row("dr-purge-row");
@@ -238,6 +273,13 @@ function cardRows(state: EditorState, plugin: DailyRolloverPlugin): DecorationSe
 			decos.push(Decoration.widget({ widget, block: true, side: 1 }).range(doc.line(b.first + 1).to));
 		}
 	}
+	const lines = docArray(doc);
+	lines.forEach((text, i) => {
+		if (!/^## /.test(text)) return;
+		// side 2: after the last card's own row, which sits at the same position.
+		const widget = new AddTaskWidget("");
+		decos.push(Decoration.widget({ widget, block: true, side: 2 }).range(doc.line(projectEnd(lines, i) + 1).to));
+	});
 	return Decoration.set(decos, true);
 }
 
