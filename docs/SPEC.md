@@ -79,7 +79,7 @@ When a user checks off an active task (`new` or `rolled`) in Live Preview—or i
    * **Resolution Selector:** Toggle pills for `Completed` (`- [x]`, default) or `Cancelled` (`- [-]`).
    * **Outcome Input:** Single-line text field with placeholder `"Outcome / resolution (optional)..."` auto-focused on open.
    * **Keyboard Shortcuts:**
-     * `Enter`: Saves the selected status and appends `  - YYYY-MM-DD [Outcome]: <text>` as the last indented sub-bullet under the task (if text is non-empty).
+     * `Enter`: Saves the selected status and appends `  - YYYY-MM-DD [Outcome]: <text>` as the first indented sub-bullet under the task (newest first) (if text is non-empty).
      * `Esc` (or `Enter` on empty input): Closes the task with the selected status without appending an outcome line.
 
 ### C. CodeMirror 6 Live Preview Decorations
@@ -90,7 +90,7 @@ Use CM6 `ViewPlugin` and `Decoration` (`mark` and `widget`) to style lines in Li
 * **`rolled` tasks:**
   * Apply a subtle left accent border (`border-left: 2px solid var(--interactive-accent)`).
   * Render `(Nd)` as a compact pill widget. If `N >= staleThreshold` (default `3`), style the pill in amber/warning color (`var(--text-warning)`).
-  * Render an inline `+ Update` button widget at the end of the line. Clicking it inserts a new indented line below the task's existing sub-bullets pre-filled with ` - YYYY-MM-DD:` and places the cursor at the end.
+  * Render an inline `+ Update` button widget at the end of the line. Clicking it inserts a new indented line directly below the task, above its existing sub-bullets (newest first), pre-filled with ` - YYYY-MM-DD:` and places the cursor at the end.
 * **`standup_yesterday` (`- [s]`) tasks:**
   * Render a soft background highlight and a `Standup` pill badge.
   * Tooltip on hover: *"Will be automatically removed on next rollover."*

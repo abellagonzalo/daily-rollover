@@ -350,21 +350,21 @@ export interface BlockEdit {
 	cursor?: { line: number; ch: number };
 }
 
-/** Close the task at `taskLine` with the given status, optionally appending an [Outcome] line. */
+/** Close the task at `taskLine` with the given status, optionally adding an [Outcome] line as its first child (newest first). */
 export function closeTaskEdit(lines: string[], taskLine: number, status: CloseStatus, outcome: string, date: string): BlockEdit {
 	const end = blockEnd(lines, taskLine);
 	const block = lines.slice(taskLine, end + 1);
 	block[0] = block[0].replace(/\[.\]/, `[${status}]`);
 	const text = outcome.trim();
-	if (text) block.push(`${childIndent(lines, taskLine)}- ${date} ${outcomeTag(status === "-")} ${text}`);
+	if (text) block.splice(1, 0, `${childIndent(lines, taskLine)}- ${date} ${outcomeTag(status === "-")} ${text}`);
 	return { fromLine: taskLine, toLine: end, lines: block };
 }
 
-/** Append a dated update line `- <date>: <text>` under the task's existing children. */
+/** Add a dated update line `- <date>: <text>` as the task's first child, so updates read newest first. */
 export function addUpdateEdit(lines: string[], taskLine: number, date: string, text: string): BlockEdit {
 	const end = blockEnd(lines, taskLine);
 	const block = lines.slice(taskLine, end + 1);
-	block.push(`${childIndent(lines, taskLine)}- ${date}: ${text.trim()}`);
+	block.splice(1, 0, `${childIndent(lines, taskLine)}- ${date}: ${text.trim()}`);
 	return { fromLine: taskLine, toLine: end, lines: block };
 }
 

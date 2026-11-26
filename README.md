@@ -38,7 +38,7 @@ Indented lines stay attached to their task, even after a blank line. A cancelled
 
 - **Roll over:** the *Roll over* button in the bar at the top of a daily note, or the command *Roll over from previous note*. The source is the most recent earlier daily note, so weekends and missed days are skipped. If today's note already has content, you are asked first. Tasks are then merged into the matching `## Project` sections, and tasks already present are skipped. The button is disabled once the note contains rolled items; use *Force roll over from previous note* to override.
 - **Close a task:** in Live Preview, check an open task (or run *Close task with outcome*). Pick *Completed* or *Cancelled* (Tab switches between them) and type an optional outcome. **Enter** saves; **Esc** closes the task without an outcome line; clicking outside aborts.
-- **Append update:** click *Append update* at the bottom of an open task's card (or run *Add update to task*) and type the update; it is added as a dated line under the task.
+- **Append update:** click *Append update* at the bottom of an open task's card (or run *Add update to task*) and type the update; it is added as a dated line right under the task, so updates read newest first.
 - **Locked updates:** update and outcome lines are append-only. Typing in, joining or deleting one on its own is blocked (undo still works, and deleting the whole task removes its updates).
 - **Standup mode:** dims everything except yesterday's results (`[s]`) and their outcomes.
 - **Rollover inspector:** the command *Open rollover inspector* opens a sidebar listing stale tasks and the tasks the next rollover will purge.

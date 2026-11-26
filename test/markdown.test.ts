@@ -172,10 +172,10 @@ describe("note checks", () => {
 describe("editing helpers", () => {
 	const lines = ["## P", "- [ ] Task (2d)", "  - 2026-11-25: first", "- [ ] Next"];
 
-	it("closeTaskEdit appends the outcome as last child", () => {
+	it("closeTaskEdit adds the outcome as first child", () => {
 		const e = closeTaskEdit(lines, 1, "x", "Shipped", "2026-11-26");
 		expect(e).toMatchObject({ fromLine: 1, toLine: 2 });
-		expect(e.lines).toEqual(["- [x] Task (2d)", "  - 2026-11-25: first", "  - 2026-11-26 [Outcome]: Shipped"]);
+		expect(e.lines).toEqual(["- [x] Task (2d)", "  - 2026-11-26 [Outcome]: Shipped", "  - 2026-11-25: first"]);
 	});
 
 	it("closeTaskEdit marks a cancelled outcome so it survives rollover to [s]", () => {
@@ -196,7 +196,15 @@ describe("editing helpers", () => {
 	});
 
 	it("addUpdateEdit reuses tab indentation of existing children", () => {
-		expect(addUpdateEdit(["- [ ] T", "\t- old"], 0, "D", "x").lines).toEqual(["- [ ] T", "\t- old", "\t- D: x"]);
+		expect(addUpdateEdit(["- [ ] T", "\t- old"], 0, "D", "x").lines).toEqual(["- [ ] T", "\t- D: x", "\t- old"]);
+	});
+
+	it("addUpdateEdit puts the newest update first", () => {
+		expect(addUpdateEdit(lines, 1, "2026-11-26", "second").lines).toEqual([
+			"- [ ] Task (2d)",
+			"  - 2026-11-26: second",
+			"  - 2026-11-25: first",
+		]);
 	});
 
 	it("owningTaskLine finds the parent from a child line", () => {
