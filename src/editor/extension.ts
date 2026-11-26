@@ -364,7 +364,7 @@ let lastLockNotice = 0;
 /** Rejects user edits that change update or outcome lines (see `breaksLockedLines`). */
 function updateLock(plugin: DailyRolloverPlugin): Extension {
 	return EditorState.transactionFilter.of((tr) => {
-		if (!plugin.settings.lockUpdates || !isLockableEdit(tr)) return tr;
+		if (!isLockableEdit(tr)) return tr;
 		if (!plugin.dailyNotes.isDailyNote(tr.startState.field(editorInfoField, false)?.file)) return tr;
 		if (!breaksLockedLines(tr, plugin.settings.staleThreshold)) return tr;
 		if (Date.now() - lastLockNotice > 3000) {

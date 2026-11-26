@@ -53,6 +53,8 @@ describe("update lock", () => {
 		expect(isLockableEdit(state.update({ ...edit, userEvent: "delete.backward" }))).toBe(true);
 		expect(isLockableEdit(state.update({ ...edit, userEvent: PLUGIN_EVENT }))).toBe(false);
 		expect(isLockableEdit(state.update({ ...edit, userEvent: "undo" }))).toBe(false);
+		expect(isLockableEdit(state.update({ ...edit, userEvent: "redo" }))).toBe(false);
+		expect(isLockableEdit(state.update({ ...edit, userEvent: "indent" }))).toBe(true);
 		expect(isLockableEdit(state.update(edit))).toBe(false);
 	});
 });

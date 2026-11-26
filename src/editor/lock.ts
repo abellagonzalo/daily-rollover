@@ -1,13 +1,17 @@
-import type { Transaction } from "@codemirror/state";
+import { Transaction } from "@codemirror/state";
 import { type LineSource, classifyLines } from "../markdown";
 
 /** Edits the plugin makes itself; they may rewrite update and outcome lines. */
 export const PLUGIN_EVENT = "input.daily-rollover";
 
-/** Whether `tr` is a user edit (typing, deleting, pasting, moving lines) that the update lock applies to. */
+/**
+ * Whether `tr` is a user edit (typing, deleting, pasting, moving lines, or any other user action) that the
+ * update lock applies to. Undo/redo and the plugin's own edits are exempt.
+ */
 export function isLockableEdit(tr: Transaction): boolean {
 	if (!tr.docChanged || tr.isUserEvent(PLUGIN_EVENT)) return false;
-	return tr.isUserEvent("input") || tr.isUserEvent("delete") || tr.isUserEvent("move");
+	if (tr.isUserEvent("undo") || tr.isUserEvent("redo")) return false;
+	return tr.annotation(Transaction.userEvent) !== undefined;
 }
 
 /**
