@@ -206,6 +206,8 @@ export function rollover(sourceText: string, opts: RolloverOptions): RolledSecti
 	const parsed = parseNote(sourceText);
 	const out: RolledSection[] = [];
 	for (const section of parsed.sections) {
+		// A project without tasks (only a heading, or free text) never rolls over, whatever the prune setting.
+		if (section.tasks.length === 0) continue;
 		const blocks = section.tasks.map(transformTask).filter((b): b is string[] => b !== null);
 		if (blocks.length === 0) {
 			if (section.heading === null || opts.pruneEmptySections) continue;

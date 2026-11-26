@@ -54,7 +54,7 @@ Triggered via the **Roll Over from Previous Note** command or the Action Bar but
    * **`done_today` (`- [x]`) and `cancelled_today` (`- [-]`):** Convert checkbox to `- [s]` (`standup_yesterday`). Strip any `(Nd)` rollover counter from the parent line. **Preserve** all indented sub-bullets, including the `[Outcome]` line, so the resolution is ready for standup.
    * **`new` (`- [ ]` without `(Nd)`):** Convert to `rolled` by appending `(1d)` to the end of the task line.
    * **`rolled` (`- [ ]` with `(Nd)`):** Increment counter to `((N+1)d)`. Preserve all indented sub-bullets.
-4. **Prune Empty Projects:** If an H2 project section has zero remaining tasks after purging, omit the H2 header from the new note (configurable in settings).
+4. **Prune Empty Projects:** An H2 project section with no tasks in the source note is never rolled over. If a section has zero remaining tasks after purging, omit the H2 header from the new note (configurable in settings).
 5. **Write to Today's Note:**
    * If today's note is empty (or contains only frontmatter/template), insert the transformed content.
    * If today's note already has content, prompt the user with a confirmation modal before appending/merging to prevent accidental overwrites.

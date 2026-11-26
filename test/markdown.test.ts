@@ -76,6 +76,11 @@ describe("rollover", () => {
 		expect(rollover(src, { pruneEmptySections: false }).map((s) => s.heading)).toEqual(["Empty", "Full"]);
 	});
 
+	it("never rolls over a project without tasks, even when not pruning", () => {
+		const src = "## NoTasks\nJust a note\n\n## Empty\n\n## Full\n- [ ] Keep\n";
+		expect(rollover(src, { pruneEmptySections: false }).map((s) => s.heading)).toEqual(["Full"]);
+	});
+
 	it("ignores frontmatter, H1, free text and code fences", () => {
 		const src = `---
 tags: daily
